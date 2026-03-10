@@ -27,7 +27,8 @@ data class PromotedNotificationModel(
     val postTime: Long,
     val shortCriticalText: String?,
     val icon: Icon?,
-    val appName: String?
+    val appName: String?,
+    val packageName: String?
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -38,8 +39,19 @@ data class PromotedNotificationModel(
         if (postTime != other.postTime) return false
         if (shortCriticalText != other.shortCriticalText) return false
         if (appName != other.appName) return false
+        if (packageName != other.packageName) return false
 
         return areIconsEqual(other)
+    }
+
+    override fun hashCode(): Int {
+        var result = key.hashCode()
+        result = 31 * result + isHeadsUp.hashCode()
+        result = 31 * result + postTime.hashCode()
+        result = 31 * result + (shortCriticalText?.hashCode() ?: 0)
+        result = 31 * result + (appName?.hashCode() ?: 0)
+        result = 31 * result + (packageName?.hashCode() ?: 0)
+        return result
     }
 
     fun areIconsEqual(other: PromotedNotificationModel): Boolean {

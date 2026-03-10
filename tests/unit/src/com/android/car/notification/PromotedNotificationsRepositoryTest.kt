@@ -71,7 +71,8 @@ class PromotedNotificationsRepositoryTest {
                 postTime = 123L,
                 shortCriticalText = "text",
                 icon = null,
-                appName = "app"
+                appName = "app",
+                packageName = "test.package"
             )
 
             repository.addPromotedNotification(model)
@@ -90,7 +91,8 @@ class PromotedNotificationsRepositoryTest {
                 postTime = 123L,
                 shortCriticalText = "text",
                 icon = null,
-                appName = "app"
+                appName = "app",
+                packageName = "test.package"
             )
             repository.addPromotedNotification(model)
 
@@ -115,6 +117,7 @@ class PromotedNotificationsRepositoryTest {
             `when`(mockStatusBarNotification.notification).thenReturn(mockNotification)
             `when`(mockNotification.isPromotedOngoing).thenReturn(true)
             `when`(mockNotification.getLargeIcon()).thenReturn(null)
+            `when`(mockStatusBarNotification.packageName).thenReturn("test.package")
             mockNotification.extras = android.os.Bundle()
 
             repository.updateFromAlertEntries(
@@ -139,7 +142,8 @@ class PromotedNotificationsRepositoryTest {
                 postTime = 123L,
                 shortCriticalText = "text",
                 icon = null,
-                appName = "app"
+                appName = "app",
+                packageName = "test.package"
             )
             repository.addPromotedNotification(model)
 
@@ -168,7 +172,8 @@ class PromotedNotificationsRepositoryTest {
                 postTime = 123L,
                 shortCriticalText = "text",
                 icon = null,
-                appName = "app"
+                appName = "app",
+                packageName = "test.package"
             )
             repository.addPromotedNotification(model)
 

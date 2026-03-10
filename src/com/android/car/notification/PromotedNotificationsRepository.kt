@@ -84,7 +84,8 @@ class PromotedNotificationsRepository private constructor() {
                         entry.postTime,
                         entry.notification.shortCriticalText,
                         NotificationUtils.getNotificationIcon(context, entry.statusBarNotification),
-                        NotificationUtils.getAppName(context, entry.statusBarNotification)
+                        NotificationUtils.getAppName(context, entry.statusBarNotification),
+                        entry.statusBarNotification.packageName
                     )
                 )
             }
