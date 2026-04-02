@@ -251,13 +251,81 @@ public class CarNotificationActionsView extends LinearLayout implements
             return;
         }
 
-        Context packageContext = alertEntry.getStatusBarNotification().getPackageContext(mContext);
+        String template = alertEntry.getNotification().extras.getString(
+                Notification.EXTRA_TEMPLATE);
+        boolean isCallStyle = "android.app.Notification$CallStyle".equals(template);
+
+        if (isCallStyle && actions != null && actions.length >= 2) {
+            // The Notification framework hardcodes CallStyle actions to be [Decline, ..., Answer].
+            // See {@link android.app.Notification.CallStyle#getActionsListWithSystemActions()}.
+            // To align with AAOS UI design requiring Answer on the left and Decline next to it,
+            // we reorder them to [Answer, Decline, ...custom actions...].
+            int length = actions.length;
+            Notification.Action declineAction = actions[0];
+            Notification.Action answerAction = actions[length - 1];
+
+            List<Notification.Action> actionsToShow = new ArrayList<>();
+            List<Integer> originalIndices = new ArrayList<>();
+
+            actionsToShow.add(answerAction);
+            originalIndices.add(length - 1);
+
+            actionsToShow.add(declineAction);
+            originalIndices.add(0);
+
+            int availableSlots = MAX_NUM_ACTIONS - 2;
+            int middleActions = length - 2;
+            int toAdd = Math.min(middleActions, availableSlots);
+            for (int i = 1; i <= toAdd; i++) {
+                actionsToShow.add(actions[i]);
+                originalIndices.add(i);
+            }
+
+            Context packageContext = alertEntry.getStatusBarNotification()
+                    .getPackageContext(mContext);
+            int count = actionsToShow.size();
+            for (int i = 0; i < count; i++) {
+                Notification.Action action = actionsToShow.get(i);
+                int originalIndex = originalIndices.get(i);
+                CarNotificationActionButton button = mActionButtons.get(i);
+                button.setVisibility(View.VISIBLE);
+                button.setText(action.title.toString());
+
+                if (action.actionIntent != null) {
+                    button.setOnClickListener(
+                            clickHandlerFactory.getActionClickHandler(alertEntry, originalIndex));
+                }
+
+                Icon icon = action.getIcon();
+                if (icon != null) {
+                    icon.loadDrawableAsync(packageContext, button::setImageDrawable,
+                            getAsyncHandler());
+                } else {
+                    button.setImageDrawable(null);
+                }
+            }
+
+            mActionButtons.get(0).setTextColor(mCallButtonTextColor);
+            mActionButtons.get(0).setBackground(mCallButtonBackground);
+            mActionButtons.get(1).setTextColor(mDeclineButtonTextColor);
+            mActionButtons.get(1).setBackground(mDeclineButtonBackground);
+
+            updateLayoutParams();
+            updateVisibility();
+            return;
+        }
+
+        // For non-CallStyle notifications (even if category is call), we cannot safely
+        // assume the intent of each action. We bind them in the provided order and do not
+        // apply special call colors to avoid visual conflicts.
+        Context packageContext = alertEntry.getStatusBarNotification()
+                .getPackageContext(mContext);
         int length = actions == null ? 0 : Math.min(actions.length, MAX_NUM_ACTIONS);
         for (int i = 0; i < length; i++) {
             Notification.Action action = actions[i];
+
             CarNotificationActionButton button = mActionButtons.get(i);
             button.setVisibility(View.VISIBLE);
-            // clear spannables and only use the text
             button.setText(action.title.toString());
 
             if (action.actionIntent != null) {
@@ -266,20 +334,11 @@ public class CarNotificationActionsView extends LinearLayout implements
 
             Icon icon = action.getIcon();
             if (icon != null) {
-                icon.loadDrawableAsync(packageContext, button::setImageDrawable, getAsyncHandler());
+                icon.loadDrawableAsync(packageContext, button::setImageDrawable,
+                        getAsyncHandler());
             } else {
                 button.setImageDrawable(null);
             }
-        }
-
-        if (mIsCategoryCall && length >= 2) {
-            // Notification framework is hardcoded to provide first action button as negative
-            // action and second action button as answer action.
-            // See {@link android.app.Notification.CallStyle#getActionsListWithSystemActions()}
-            mActionButtons.get(0).setTextColor(mDeclineButtonTextColor);
-            mActionButtons.get(0).setBackground(mDeclineButtonBackground);
-            mActionButtons.get(1).setTextColor(mCallButtonTextColor);
-            mActionButtons.get(1).setBackground(mCallButtonBackground);
         }
 
         updateLayoutParams();

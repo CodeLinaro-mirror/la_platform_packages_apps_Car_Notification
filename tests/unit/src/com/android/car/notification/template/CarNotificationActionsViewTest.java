@@ -57,6 +57,8 @@ import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import java.util.List;
+
 @RunWith(AndroidJUnit4.class)
 public class CarNotificationActionsViewTest {
     private static final String PKG = "package";
@@ -535,6 +537,85 @@ public class CarNotificationActionsViewTest {
                 mCarNotificationActionsView.getActionButtons().get(1);
 
         assertThat(secondButton.getBackground()).isNotNull();
+    }
+
+    @Test
+    public void onBind_isCallStyle_hasTwoActions_reordersToAnswerDecline() {
+        finishInflateWithIsCall(/* isCall= */ true);
+        statusBarNotificationHasCallStyleActions("Decline", "Answer");
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        CarNotificationActionButton firstButton =
+                mCarNotificationActionsView.getActionButtons().get(0);
+        CarNotificationActionButton secondButton =
+                mCarNotificationActionsView.getActionButtons().get(1);
+
+        assertThat(List.of(
+                        firstButton.getText().toString(),
+                        secondButton.getText().toString()))
+                .containsExactly("Answer", "Decline").inOrder();
+    }
+
+    @Test
+    public void onBind_isCallStyle_hasThreeActions_reordersToAnswerDeclineCustom() {
+        finishInflateWithIsCall(/* isCall= */ true);
+        statusBarNotificationHasCallStyleActions("Decline", "Custom", "Answer");
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        CarNotificationActionButton firstButton =
+                mCarNotificationActionsView.getActionButtons().get(0);
+        CarNotificationActionButton secondButton =
+                mCarNotificationActionsView.getActionButtons().get(1);
+        CarNotificationActionButton thirdButton =
+                mCarNotificationActionsView.getActionButtons().get(2);
+
+        assertThat(List.of(
+                        firstButton.getText().toString(),
+                        secondButton.getText().toString(),
+                        thirdButton.getText().toString()))
+                .containsExactly("Answer", "Decline", "Custom").inOrder();
+    }
+
+    @Test
+    public void onBind_isNotCallStyle_isCategoryCall_doesNotReorder() {
+        finishInflateWithIsCall(/* isCall= */ true);
+        Notification notification = new Notification();
+        Notification.Action action1 = new Notification.Action.Builder(
+                /* icon= */ null, "Decline", /* pendingIntent= */ null).build();
+        Notification.Action action2 = new Notification.Action.Builder(
+                /* icon= */ null, "Answer", /* pendingIntent= */ null).build();
+        notification.actions = new Notification.Action[] { action1, action2 };
+        when(mStatusBarNotification.getNotification()).thenReturn(notification);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        CarNotificationActionButton firstButton =
+                mCarNotificationActionsView.getActionButtons().get(0);
+        CarNotificationActionButton secondButton =
+                mCarNotificationActionsView.getActionButtons().get(1);
+
+        assertThat(List.of(
+                        firstButton.getText().toString(),
+                        secondButton.getText().toString()))
+                .containsExactly("Decline", "Answer").inOrder();
+    }
+
+    private void statusBarNotificationHasCallStyleActions(String... titles) {
+        Notification notification = new Notification();
+        notification.extras.putString(Notification.EXTRA_TEMPLATE,
+                "android.app.Notification$CallStyle");
+        Notification.Action[] actions = new Notification.Action[titles.length];
+        for (int i = 0; i < titles.length; i++) {
+            actions[i] = new Notification.Action.Builder(
+                    /* icon= */ null, titles[i], /* pendingIntent= */ null).build();
+        }
+        notification.actions = actions;
+        when(mStatusBarNotification.getNotification()).thenReturn(notification);
     }
 
     @Test
