@@ -638,8 +638,8 @@ public class CarHeadsUpNotificationManager
     }
 
     private void setAutoDismissViews(HeadsUpEntry currentNotification, AlertEntry alertEntry) {
-        // Should not auto dismiss if HUN has a full screen Intent.
-        if (hasFullScreenIntent(alertEntry)) {
+        // Should not auto dismiss if HUN has a full screen Intent or is a call.
+        if (hasFullScreenIntent(alertEntry) || isCategoryCall(alertEntry)) {
             return;
         }
         currentNotification.getHandler().removeCallbacksAndMessages(null);

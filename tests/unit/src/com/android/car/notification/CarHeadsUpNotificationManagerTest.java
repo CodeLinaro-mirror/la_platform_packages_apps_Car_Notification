@@ -21,6 +21,7 @@ import static com.google.common.truth.Truth.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -33,6 +34,7 @@ import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -48,6 +50,7 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.testing.TestableContext;
 import android.view.View;
+import android.view.ViewTreeObserver;
 
 import androidx.annotation.Nullable;
 import androidx.test.core.app.ApplicationProvider;
@@ -55,6 +58,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.android.car.notification.headsup.CarHeadsUpNotificationContainer;
 import com.android.car.notification.headsup.animationhelper.HeadsUpNotificationAnimationHelper;
+import com.android.car.notification.template.CarNotificationBaseViewHolder;
 import com.android.car.notification.utils.MockMessageNotificationBuilder;
 import com.android.systemui.car.Flags;
 
@@ -624,6 +628,17 @@ public class CarHeadsUpNotificationManagerTest {
         when(headsUpEntry.getStatusBarNotification()).thenReturn(mMockStatusBarNotification);
         View headsUpNotificationView = mock(View.class);
         when(headsUpEntry.getNotificationView()).thenReturn(headsUpNotificationView);
+
+        ViewTreeObserver viewTreeObserver = mock(ViewTreeObserver.class);
+        when(headsUpNotificationView.getViewTreeObserver()).thenReturn(viewTreeObserver);
+
+        View cardView = mock(View.class);
+        when(headsUpNotificationView.findViewById(anyInt())).thenReturn(cardView);
+        when(cardView.getContext()).thenReturn(mContext);
+
+        ViewTreeObserver cardViewTreeObserver = mock(ViewTreeObserver.class);
+        when(cardView.getViewTreeObserver()).thenReturn(cardViewTreeObserver);
+
         return headsUpEntry;
     }
 
@@ -649,5 +664,90 @@ public class CarHeadsUpNotificationManagerTest {
                 mAlertEntryNavigationHeadsUp.getKey())).isTrue();
         assertThat(mManager.getActiveHeadsUpNotifications().containsKey(
                 mAlertEntryMessageHeadsUp.getKey())).isTrue();
+    }
+
+    @Test
+    public void showHun_categoryCall_doesNotScheduleAutoDismiss()
+            throws PackageManager.NameNotFoundException {
+        // Queueing mechanism is not used
+        mContext.getOrCreateTestableResources().addOverride(
+                R.bool.config_suppressAndThrottleHeadsUp, /* value= */ false);
+        createCarHeadsUpNotificationManager();
+
+        // This test fails if looper isn't forced to prepare due to Handler creation in
+        // {@link HeadsUpEntry}.
+        Looper.prepare();
+
+        setPackageInfo(PKG_1, /* isSystem= */ false, /* isSignedWithPlatformKey= */ false);
+
+        HeadsUpEntry headsUpEntry = createMockHeadsUpEntry(mAlertEntryCallHeadsUp.getKey());
+        when(headsUpEntry.getNotification()).thenReturn(mAlertEntryCallHeadsUp.getNotification());
+
+        CarNotificationBaseViewHolder viewHolder = mock(CarNotificationBaseViewHolder.class);
+        when(headsUpEntry.getViewHolder()).thenReturn(viewHolder);
+
+        mManager.addActiveHeadsUpNotification(headsUpEntry);
+
+        mManager.showHunImmediately(mAlertEntryCallHeadsUp);
+
+        verify(headsUpEntry.getHandler(), never()).removeCallbacksAndMessages(any());
+        verify(headsUpEntry.getHandler(), never()).postDelayed(any(), anyLong());
+    }
+
+    @Test
+    public void showHun_hasFullScreenIntent_doesNotScheduleAutoDismiss()
+            throws PackageManager.NameNotFoundException {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.bool.config_suppressAndThrottleHeadsUp, /* value= */ false);
+        createCarHeadsUpNotificationManager();
+        Looper.prepare();
+
+        setPackageInfo(PKG_1, /* isSystem= */ false, /* isSignedWithPlatformKey= */ false);
+
+        Notification notification = new Notification();
+        notification.fullScreenIntent = mock(PendingIntent.class);
+
+        StatusBarNotification sbn = new StatusBarNotification(
+                PKG_1, OP_PKG, ID, TAG, UID, INITIAL_PID, notification, USER_HANDLE,
+                OVERRIDE_GROUP_KEY, POST_TIME);
+        AlertEntry alertEntry = new AlertEntry(sbn);
+
+        HeadsUpEntry headsUpEntry = createMockHeadsUpEntry(alertEntry.getKey());
+        when(headsUpEntry.getNotification()).thenReturn(notification);
+
+        CarNotificationBaseViewHolder viewHolder = mock(CarNotificationBaseViewHolder.class);
+        when(headsUpEntry.getViewHolder()).thenReturn(viewHolder);
+
+        mManager.addActiveHeadsUpNotification(headsUpEntry);
+
+        mManager.showHunImmediately(alertEntry);
+
+        verify(headsUpEntry.getHandler(), never()).removeCallbacksAndMessages(any());
+        verify(headsUpEntry.getHandler(), never()).postDelayed(any(), anyLong());
+    }
+
+    @Test
+    public void showHun_standardNotification_schedulesAutoDismiss()
+            throws PackageManager.NameNotFoundException {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.bool.config_suppressAndThrottleHeadsUp, /* value= */ false);
+        createCarHeadsUpNotificationManager();
+        Looper.prepare();
+
+        setPackageInfo(PKG_1, /* isSystem= */ false, /* isSignedWithPlatformKey= */ false);
+
+        HeadsUpEntry headsUpEntry = createMockHeadsUpEntry(mAlertEntryMessageHeadsUp.getKey());
+        when(headsUpEntry.getNotification()).thenReturn(
+                mAlertEntryMessageHeadsUp.getNotification());
+
+        CarNotificationBaseViewHolder viewHolder = mock(CarNotificationBaseViewHolder.class);
+        when(headsUpEntry.getViewHolder()).thenReturn(viewHolder);
+
+        mManager.addActiveHeadsUpNotification(headsUpEntry);
+
+        mManager.showHunImmediately(mAlertEntryMessageHeadsUp);
+
+        verify(headsUpEntry.getHandler()).removeCallbacksAndMessages(any());
+        verify(headsUpEntry.getHandler()).postDelayed(any(), anyLong());
     }
 }
