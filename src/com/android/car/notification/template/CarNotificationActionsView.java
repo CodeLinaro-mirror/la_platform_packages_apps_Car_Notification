@@ -251,6 +251,9 @@ public class CarNotificationActionsView extends LinearLayout implements
             return;
         }
 
+        Context packageContext = alertEntry.getStatusBarNotification()
+                .getPackageContext(mContext);
+
         String template = alertEntry.getNotification().extras.getString(
                 Notification.EXTRA_TEMPLATE);
         boolean isCallStyle = "android.app.Notification$CallStyle".equals(template);
@@ -281,8 +284,6 @@ public class CarNotificationActionsView extends LinearLayout implements
                 originalIndices.add(i);
             }
 
-            Context packageContext = alertEntry.getStatusBarNotification()
-                    .getPackageContext(mContext);
             int count = actionsToShow.size();
             for (int i = 0; i < count; i++) {
                 Notification.Action action = actionsToShow.get(i);
@@ -318,8 +319,6 @@ public class CarNotificationActionsView extends LinearLayout implements
         // For non-CallStyle notifications (even if category is call), we cannot safely
         // assume the intent of each action. We bind them in the provided order and do not
         // apply special call colors to avoid visual conflicts.
-        Context packageContext = alertEntry.getStatusBarNotification()
-                .getPackageContext(mContext);
         int length = actions == null ? 0 : Math.min(actions.length, MAX_NUM_ACTIONS);
         for (int i = 0; i < length; i++) {
             Notification.Action action = actions[i];
