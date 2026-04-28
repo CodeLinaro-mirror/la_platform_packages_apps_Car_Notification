@@ -423,7 +423,8 @@ public class CarNotificationListenerTest {
                 /* isBubble= */ false,
                 /* proposedImportance= */ 0,
                 /* sensitiveContent= */ false,
-                /* summarization = */ null
+                /* summarization = */ null,
+                /* highestPriorityMatchingRule= */ 0
         );
         mRankingMap = new NotificationListenerService.RankingMap(
                 new NotificationListenerService.Ranking[]{ranking});

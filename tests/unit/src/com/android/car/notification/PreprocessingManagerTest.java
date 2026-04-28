@@ -1507,7 +1507,8 @@ public class PreprocessingManagerTest {
                     isBubble(i),
                     /* proposedImportance= */ 0,
                     /* sensitiveContent= */ false,
-                    /* summarization = */ null
+                    /* summarization = */ null,
+                    /* highestPriorityMatchingRule= */ 0
             );
             rankings[i] = ranking;
         }

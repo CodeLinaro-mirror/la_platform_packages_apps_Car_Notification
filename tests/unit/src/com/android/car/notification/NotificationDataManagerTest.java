@@ -327,7 +327,8 @@ public class NotificationDataManagerTest {
                     /* isBubble= */ false,
                     /* proposedImportance= */ 0,
                     /* sensitiveContent= */ false,
-                    /* summarization = */ null
+                    /* summarization = */ null,
+                    /* highestPriorityMatchingRule= */ 0
             );
             rankings[i] = ranking;
         }
@@ -335,4 +336,3 @@ public class NotificationDataManagerTest {
         return new NotificationListenerService.RankingMap(rankings);
     }
 }
-
