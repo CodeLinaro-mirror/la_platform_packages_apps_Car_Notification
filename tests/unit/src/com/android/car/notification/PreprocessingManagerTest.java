@@ -1316,6 +1316,156 @@ public class PreprocessingManagerTest {
 
     @Test
     @RequiresFlagsEnabled(Flags.FLAG_PROMOTED_NOTIFICATIONS)
+    public void onAdditionalGroupAndRank_promotedNotifications_sameGroupKey_doesNotCollapse() {
+        String groupKey = "TEST_GROUP_KEY";
+
+        // Setup: 3 existing promoted ongoing notifications in separate groups
+        mAlertEntries.clear();
+        mAlertEntriesMap.clear();
+
+        for (int i = 0; i < 3; i++) {
+            Notification notification = new Notification.Builder(mContext, CHANNEL_ID)
+                    .setContentTitle("Promoted Ongoing - " + i)
+                    .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                    .setOngoing(true)
+                    .setRequestPromotedOngoing(true)
+                    .build();
+
+            StatusBarNotification sbn = mock(StatusBarNotification.class);
+            when(sbn.getNotification()).thenReturn(notification);
+            when(sbn.getKey()).thenReturn("KEY_" + i);
+            when(sbn.getGroupKey()).thenReturn(groupKey);
+            AlertEntry entry = new AlertEntry(sbn);
+
+            mAlertEntries.add(entry);
+            mAlertEntriesMap.put(entry.getKey(), entry);
+        }
+
+        // Also need to add the auto-generated group summary to the list
+        Notification summaryNotification = new Notification.Builder(mContext, CHANNEL_ID)
+                .setGroup(groupKey)
+                .setGroupSummary(true)
+                .build();
+        StatusBarNotification summarySbn = mock(StatusBarNotification.class);
+        when(summarySbn.getNotification()).thenReturn(summaryNotification);
+        when(summarySbn.getKey()).thenReturn("SUMMARY_KEY");
+        when(summarySbn.getGroupKey()).thenReturn(groupKey);
+        AlertEntry summaryEntry = new AlertEntry(summarySbn);
+        mAlertEntries.add(summaryEntry);
+        mAlertEntriesMap.put(summaryEntry.getKey(), summaryEntry);
+
+        mRankingMap = generateRankingMap(mAlertEntries);
+        mPreprocessingManager.init(mAlertEntriesMap, mRankingMap);
+
+        // Act: post 4th promoted ongoing notification (reaching grouping threshold of 4)
+        Notification newNotification = new Notification.Builder(mContext, CHANNEL_ID)
+                .setContentTitle("Promoted Ongoing - New")
+                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .setOngoing(true)
+                .setRequestPromotedOngoing(true)
+                .build();
+
+        StatusBarNotification newSbn = mock(StatusBarNotification.class);
+        when(newSbn.getNotification()).thenReturn(newNotification);
+        when(newSbn.getKey()).thenReturn("KEY_NEW");
+        when(newSbn.getGroupKey()).thenReturn(groupKey);
+        AlertEntry newEntry = new AlertEntry(newSbn);
+
+        List<NotificationGroup> result = mPreprocessingManager.additionalGroupAndRank(
+                newEntry, mRankingMap, /* isUpdate= */ false);
+
+        // Assert: they should NOT be collapsed. We should have 4 separate singleton groups.
+        List<NotificationGroup> groups = getGroupsWithGroupKey(groupKey, result);
+
+        List<NotificationGroup> singletonGroups = new ArrayList<>();
+        for (NotificationGroup group : groups) {
+            if (group.getChildCount() > 0) {
+                singletonGroups.add(group);
+            }
+        }
+
+        assertThat(singletonGroups).hasSize(4);
+        for (NotificationGroup group : singletonGroups) {
+            assertThat(group.getChildCount()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_PROMOTED_NOTIFICATIONS)
+    public void onAdditionalGroupAndRank_promotedNotifications_newPromotedNotif_doesNotCollapse() {
+        String groupKey = "TEST_GROUP_KEY";
+
+        // Setup: 3 existing REGULAR notifications in separate groups
+        mAlertEntries.clear();
+        mAlertEntriesMap.clear();
+
+        for (int i = 0; i < 3; i++) {
+            Notification notification = new Notification.Builder(mContext, CHANNEL_ID)
+                    .setContentTitle("Regular Ongoing - " + i)
+                    .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                    .build();
+
+            StatusBarNotification sbn = mock(StatusBarNotification.class);
+            when(sbn.getNotification()).thenReturn(notification);
+            when(sbn.getKey()).thenReturn("KEY_" + i);
+            when(sbn.getGroupKey()).thenReturn(groupKey);
+            AlertEntry entry = new AlertEntry(sbn);
+
+            mAlertEntries.add(entry);
+            mAlertEntriesMap.put(entry.getKey(), entry);
+        }
+
+        // Also need to add the auto-generated group summary to the list
+        Notification summaryNotification = new Notification.Builder(mContext, CHANNEL_ID)
+                .setGroup(groupKey)
+                .setGroupSummary(true)
+                .build();
+        StatusBarNotification summarySbn = mock(StatusBarNotification.class);
+        when(summarySbn.getNotification()).thenReturn(summaryNotification);
+        when(summarySbn.getKey()).thenReturn("SUMMARY_KEY");
+        when(summarySbn.getGroupKey()).thenReturn(groupKey);
+        AlertEntry summaryEntry = new AlertEntry(summarySbn);
+        mAlertEntries.add(summaryEntry);
+        mAlertEntriesMap.put(summaryEntry.getKey(), summaryEntry);
+
+        mRankingMap = generateRankingMap(mAlertEntries);
+        mPreprocessingManager.init(mAlertEntriesMap, mRankingMap);
+
+        // Act: post 4th notification which IS PROMOTED (reaching grouping threshold of 4)
+        Notification newNotification = new Notification.Builder(mContext, CHANNEL_ID)
+                .setContentTitle("Promoted Ongoing - New")
+                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .setOngoing(true)
+                .setRequestPromotedOngoing(true)
+                .build();
+
+        StatusBarNotification newSbn = mock(StatusBarNotification.class);
+        when(newSbn.getNotification()).thenReturn(newNotification);
+        when(newSbn.getKey()).thenReturn("KEY_NEW");
+        when(newSbn.getGroupKey()).thenReturn(groupKey);
+        AlertEntry newEntry = new AlertEntry(newSbn);
+
+        List<NotificationGroup> result = mPreprocessingManager.additionalGroupAndRank(
+                newEntry, mRankingMap, /* isUpdate= */ false);
+
+        // Assert: they should NOT be collapsed. The new promoted notification should be separate!
+        List<NotificationGroup> groups = getGroupsWithGroupKey(groupKey, result);
+
+        List<NotificationGroup> singletonGroups = new ArrayList<>();
+        for (NotificationGroup group : groups) {
+            if (group.getChildCount() > 0) {
+                singletonGroups.add(group);
+            }
+        }
+
+        assertThat(singletonGroups).hasSize(4);
+        for (NotificationGroup group : singletonGroups) {
+            assertThat(group.getChildCount()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_PROMOTED_NOTIFICATIONS)
     public void onGroup_promotedNotificationsEnabled_promotedNotification_notGrouped() {
         Notification notification = mock(Notification.class);
         when(notification.isRequestPromotedOngoing()).thenReturn(true);

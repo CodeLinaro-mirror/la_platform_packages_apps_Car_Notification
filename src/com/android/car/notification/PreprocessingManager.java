@@ -238,6 +238,10 @@ public class PreprocessingManager {
         return notifications;
     }
 
+    private static boolean isPromotedOngoing(AlertEntry alertEntry) {
+        return promotedNotifications() && hasCarPromotableCharacteristics(alertEntry);
+    }
+
     private boolean isLessImportantForegroundNotification(AlertEntry alertEntry,
             RankingMap rankingMap) {
         boolean isForeground =
@@ -376,7 +380,7 @@ public class PreprocessingManager {
             String groupKey;
             if (isCategoryCall(alertEntry) || isCategoryEmergency(alertEntry)
                     || isCategoryWarning(alertEntry)
-                    || (promotedNotifications() && hasCarPromotableCharacteristics(alertEntry))) {
+                    || isPromotedOngoing(alertEntry)) {
                 // DO NOT group call, warning, emergency or promoted ongoing notifications
                 groupKey = UUID.randomUUID().toString();
             } else {
@@ -395,8 +399,7 @@ public class PreprocessingManager {
 
             if (notification.isGroupSummary() && !isCategoryCall(alertEntry)
                     && !isCategoryWarning(alertEntry) && !isCategoryEmergency(alertEntry)
-                    && (!hasCarPromotableCharacteristics(alertEntry)
-                            || !promotedNotifications())) {
+                    && !isPromotedOngoing(alertEntry)) {
                 groupedNotifications.get(groupKey)
                         .setGroupSummaryNotification(alertEntry);
             } else {
@@ -576,7 +579,7 @@ public class PreprocessingManager {
             RankingMap newRankingMap, boolean isUpdate) {
         Notification notification = newNotification.getNotification();
         boolean isProgress = NotificationUtils.isProgress(notification);
-        boolean isPromotable = hasCarPromotableCharacteristics(notification);
+        boolean isPromotable = isPromotedOngoing(newNotification);
         NotificationGroup newGroup = new NotificationGroup();
 
         // The newGroup should appear in the recent section so mark the group as not seen. Since the
@@ -631,8 +634,7 @@ public class PreprocessingManager {
                 boolean shouldUpdateInPlace =
                         (isProgress
                                 && NotificationUtils.isProgress(oldNotification.getNotification()))
-                                || (promotedNotifications() && isPromotable
-                                && hasCarPromotableCharacteristics(oldNotification));
+                                || (isPromotable && isPromotedOngoing(oldNotification));
 
                 // If updating a progress notification with another progress notification,
                 // then update while maintaining order
@@ -666,6 +668,15 @@ public class PreprocessingManager {
                     mOldProcessedNotifications.set(i, oldGroup);
                     return mOldProcessedNotifications;
                 }
+                continue;
+            }
+
+            // Skip dynamic grouping/collapsing if either the newly arriving notification
+            // or the existing notification card in the group is a promoted ongoing
+            // notification, ensuring they always remain as separate singletons.
+            if (isPromotable
+                    || (oldGroup.getSingleNotification() != null
+                    && isPromotedOngoing(oldGroup.getSingleNotification()))) {
                 continue;
             }
 
@@ -860,19 +871,16 @@ public class PreprocessingManager {
 
         @Override
         public int compare(NotificationGroup left, NotificationGroup right) {
+            // Promoted ongoing notifications should be ranked higher than other notifications
+            boolean isLeftPromotedOngoing = left.getSingleNotification() != null
+                    && isPromotedOngoing(left.getSingleNotification());
+            boolean isRightPromotedOngoing = right.getSingleNotification() != null
+                    && isPromotedOngoing(right.getSingleNotification());
 
-            if (promotedNotifications()) {
-                // Promoted ongoing notifications should be ranked higher than other notifications
-                boolean isLeftPromotedOngoing = left.getSingleNotification() != null
-                        && hasCarPromotableCharacteristics(left.getSingleNotification());
-                boolean isRightPromotedOngoing = right.getSingleNotification() != null
-                        && hasCarPromotableCharacteristics(right.getSingleNotification());
-
-                if (isLeftPromotedOngoing && !isRightPromotedOngoing) {
-                    return -1;
-                } else if (!isLeftPromotedOngoing && isRightPromotedOngoing) {
-                    return 1;
-                }
+            if (isLeftPromotedOngoing && !isRightPromotedOngoing) {
+                return -1;
+            } else if (!isLeftPromotedOngoing && isRightPromotedOngoing) {
+                return 1;
             }
 
             if (mShowRecentsAndOlderHeaders) {
