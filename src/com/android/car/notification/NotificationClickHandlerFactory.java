@@ -191,6 +191,9 @@ public class NotificationClickHandlerFactory {
                 return;
             }
             Context context = view.getContext().getApplicationContext();
+            if (NotificationUtils.isVisibleBackgroundUser(context)) {
+                return;
+            }
             if (mCarAssistUtils == null) {
                 mCarAssistUtils = new CarAssistUtils(context);
             }
@@ -224,6 +227,9 @@ public class NotificationClickHandlerFactory {
                 return;
             }
             Context context = view.getContext().getApplicationContext();
+            if (NotificationUtils.isVisibleBackgroundUser(context)) {
+                return;
+            }
             if (mCarAssistUtils == null) {
                 mCarAssistUtils = new CarAssistUtils(context);
             }
