@@ -17,9 +17,11 @@ package com.android.car.notification;
 
 import static android.app.Notification.FLAG_AUTOGROUP_SUMMARY;
 
+import static com.android.car.notification.NotificationUtils.hasCarPromotableCharacteristics;
 import static com.android.car.notification.NotificationUtils.isCategoryCall;
 import static com.android.car.notification.NotificationUtils.isCategoryEmergency;
 import static com.android.car.notification.NotificationUtils.isCategoryWarning;
+import static com.android.systemui.car.Flags.promotedNotifications;
 
 import android.annotation.Nullable;
 import android.app.Notification;
@@ -236,6 +238,10 @@ public class PreprocessingManager {
         return notifications;
     }
 
+    private static boolean isPromotedOngoing(AlertEntry alertEntry) {
+        return promotedNotifications() && hasCarPromotableCharacteristics(alertEntry);
+    }
+
     private boolean isLessImportantForegroundNotification(AlertEntry alertEntry,
             RankingMap rankingMap) {
         boolean isForeground =
@@ -373,8 +379,9 @@ public class PreprocessingManager {
 
             String groupKey;
             if (isCategoryCall(alertEntry) || isCategoryEmergency(alertEntry)
-                    || isCategoryWarning(alertEntry)) {
-                // DO NOT group call, warning & emergency
+                    || isCategoryWarning(alertEntry)
+                    || isPromotedOngoing(alertEntry)) {
+                // DO NOT group call, warning, emergency or promoted ongoing notifications
                 groupKey = UUID.randomUUID().toString();
             } else {
                 groupKey = alertEntry.getStatusBarNotification().getGroupKey();
@@ -391,12 +398,13 @@ public class PreprocessingManager {
             }
 
             if (notification.isGroupSummary() && !isCategoryCall(alertEntry)
-                    && !isCategoryWarning(alertEntry) && !isCategoryEmergency(alertEntry)) {
+                    && !isCategoryWarning(alertEntry) && !isCategoryEmergency(alertEntry)
+                    && !isPromotedOngoing(alertEntry)) {
                 groupedNotifications.get(groupKey)
                         .setGroupSummaryNotification(alertEntry);
             } else {
-                // Call, warning & emergency notifications are NOT grouped and contains no child
-                // AlertEntry, so they should be added as a singleton notification.
+                // Call, warning, emergency & promoted ongoing notifications are NOT grouped and
+                // contains no child AlertEntry, they should be added as a singleton notification.
                 groupedNotifications.get(groupKey).addNotification(alertEntry);
             }
         }
@@ -571,6 +579,7 @@ public class PreprocessingManager {
             RankingMap newRankingMap, boolean isUpdate) {
         Notification notification = newNotification.getNotification();
         boolean isProgress = NotificationUtils.isProgress(notification);
+        boolean isPromotable = isPromotedOngoing(newNotification);
         NotificationGroup newGroup = new NotificationGroup();
 
         // The newGroup should appear in the recent section so mark the group as not seen. Since the
@@ -610,32 +619,35 @@ public class PreprocessingManager {
         // 3. present in an unseen group.
         for (int i = 0; i < mOldProcessedNotifications.size(); i++) {
             NotificationGroup oldGroup = mOldProcessedNotifications.get(i);
-            AlertEntry oldNotification = null;
 
             boolean isGroupKeySame = TextUtils.equals(oldGroup.getGroupKey(),
                     newNotification.getStatusBarNotification().getGroupKey());
 
             if (isUpdate) {
                 // If this is an update, existing notification in group must have the same key
-                oldNotification =
+                AlertEntry oldNotification =
                         oldGroup.getChildNotification(newNotification.getKey());
                 if (oldNotification == null) {
                     continue;
+                }
+
+                boolean shouldUpdateInPlace =
+                        (isProgress
+                                && NotificationUtils.isProgress(oldNotification.getNotification()))
+                                || (isPromotable && isPromotedOngoing(oldNotification));
+
+                // If updating a progress notification with another progress notification,
+                // then update while maintaining order
+                if (shouldUpdateInPlace
+                        && oldGroup.updateNotification(oldNotification, newNotification)) {
+                    mOldProcessedNotifications.set(i, oldGroup);
+                    return mOldProcessedNotifications;
                 }
             } else {
                 // If not an update, group key must be the same
                 if (!isGroupKeySame) {
                     continue;
                 }
-            }
-
-            // If updating a progress notification with another progress notification, then update
-            // while maintaining order
-            if (isUpdate && isProgress
-                    && NotificationUtils.isProgress(oldNotification.getNotification())
-                    && oldGroup.updateNotification(oldNotification, newNotification)) {
-                mOldProcessedNotifications.set(i, oldGroup);
-                return mOldProcessedNotifications;
             }
 
             // If updating:
@@ -656,6 +668,15 @@ public class PreprocessingManager {
                     mOldProcessedNotifications.set(i, oldGroup);
                     return mOldProcessedNotifications;
                 }
+                continue;
+            }
+
+            // Skip dynamic grouping/collapsing if either the newly arriving notification
+            // or the existing notification card in the group is a promoted ongoing
+            // notification, ensuring they always remain as separate singletons.
+            if (isPromotable
+                    || (oldGroup.getSingleNotification() != null
+                    && isPromotedOngoing(oldGroup.getSingleNotification()))) {
                 continue;
             }
 
@@ -850,6 +871,18 @@ public class PreprocessingManager {
 
         @Override
         public int compare(NotificationGroup left, NotificationGroup right) {
+            // Promoted ongoing notifications should be ranked higher than other notifications
+            boolean isLeftPromotedOngoing = left.getSingleNotification() != null
+                    && isPromotedOngoing(left.getSingleNotification());
+            boolean isRightPromotedOngoing = right.getSingleNotification() != null
+                    && isPromotedOngoing(right.getSingleNotification());
+
+            if (isLeftPromotedOngoing && !isRightPromotedOngoing) {
+                return -1;
+            } else if (!isLeftPromotedOngoing && isRightPromotedOngoing) {
+                return 1;
+            }
+
             if (mShowRecentsAndOlderHeaders) {
                 if (left.isSeen() && !right.isSeen()) {
                     return -1;

@@ -38,6 +38,8 @@ import android.os.Handler;
 import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
 
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -54,6 +56,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+
+import java.util.List;
 
 @RunWith(AndroidJUnit4.class)
 public class CarNotificationActionsViewTest {
@@ -134,6 +138,100 @@ public class CarNotificationActionsViewTest {
 
         when(mCarAssistUtils.hasActiveAssistant()).thenReturn(true);
         when(mCarAssistUtils.isFallbackAssistantEnabled()).thenReturn(false);
+    }
+
+
+    @Test
+    public void onBind_hasActions_updatesDismissButtonLayoutParams() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ true);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        View dismissButtonContainer = mCarNotificationActionsView.findViewById(
+                R.id.dismiss_button_container);
+        CarNotificationActionButton dismissButton = mCarNotificationActionsView.findViewById(
+                R.id.dismiss_button);
+
+        LinearLayout.LayoutParams containerParams =
+                (LinearLayout.LayoutParams) dismissButtonContainer.getLayoutParams();
+        ViewGroup.LayoutParams buttonParams = dismissButton.getLayoutParams();
+
+        assertThat(containerParams.width).isEqualTo(LinearLayout.LayoutParams.WRAP_CONTENT);
+        assertThat(containerParams.weight).isEqualTo(0f);
+        assertThat(buttonParams.width).isEqualTo(mContext.getResources().getDimensionPixelSize(
+                R.dimen.action_button_height));
+        assertThat(dismissButton.getText().toString()).isEmpty();
+        assertThat(dismissButton.getDrawable()).isNotNull();
+    }
+
+    @Test
+    public void onBind_noActions_updatesDismissButtonLayoutParams() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ false);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        View dismissButtonContainer = mCarNotificationActionsView.findViewById(
+                R.id.dismiss_button_container);
+        CarNotificationActionButton dismissButton = mCarNotificationActionsView.findViewById(
+                R.id.dismiss_button);
+
+        LinearLayout.LayoutParams containerParams =
+                (LinearLayout.LayoutParams) dismissButtonContainer.getLayoutParams();
+        ViewGroup.LayoutParams buttonParams = dismissButton.getLayoutParams();
+
+        assertThat(containerParams.width).isEqualTo(0);
+        assertThat(containerParams.weight).isEqualTo(1f);
+        assertThat(buttonParams.width).isEqualTo(ViewGroup.LayoutParams.MATCH_PARENT);
+        assertThat(dismissButton.getText()).isEqualTo(mContext.getString(
+                R.string.dismiss_button_close));
+        assertThat(dismissButton.getDrawable()).isNull();
+    }
+
+    @Test
+    public void updateVisibility_hasActions_isVisible() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ true);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        assertThat(mCarNotificationActionsView.getVisibility()).isEqualTo(View.VISIBLE);
+    }
+
+    @Test
+    public void updateVisibility_noActions_hasDismissButton_isVisible() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ false);
+
+        CarNotificationActionButton dismissButton = mCarNotificationActionsView.findViewById(
+                R.id.dismiss_button);
+        dismissButton.setVisibility(View.VISIBLE);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+        mCarNotificationActionsView.updateVisibility();
+
+        assertThat(mCarNotificationActionsView.getVisibility()).isEqualTo(View.VISIBLE);
+    }
+
+    @Test
+    public void updateVisibility_noActions_noDismissButton_isHidden() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ false);
+
+        CarNotificationActionButton dismissButton = mCarNotificationActionsView.findViewById(
+                R.id.dismiss_button);
+        dismissButton.setVisibility(View.GONE);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+        mCarNotificationActionsView.updateVisibility();
+
+        assertThat(mCarNotificationActionsView.getVisibility()).isEqualTo(View.GONE);
     }
 
     @Test
@@ -439,6 +537,85 @@ public class CarNotificationActionsViewTest {
                 mCarNotificationActionsView.getActionButtons().get(1);
 
         assertThat(secondButton.getBackground()).isNotNull();
+    }
+
+    @Test
+    public void onBind_isCallStyle_hasTwoActions_reordersToAnswerDecline() {
+        finishInflateWithIsCall(/* isCall= */ true);
+        statusBarNotificationHasCallStyleActions("Decline", "Answer");
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        CarNotificationActionButton firstButton =
+                mCarNotificationActionsView.getActionButtons().get(0);
+        CarNotificationActionButton secondButton =
+                mCarNotificationActionsView.getActionButtons().get(1);
+
+        assertThat(List.of(
+                        firstButton.getText().toString(),
+                        secondButton.getText().toString()))
+                .containsExactly("Answer", "Decline").inOrder();
+    }
+
+    @Test
+    public void onBind_isCallStyle_hasThreeActions_reordersToAnswerDeclineCustom() {
+        finishInflateWithIsCall(/* isCall= */ true);
+        statusBarNotificationHasCallStyleActions("Decline", "Custom", "Answer");
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        CarNotificationActionButton firstButton =
+                mCarNotificationActionsView.getActionButtons().get(0);
+        CarNotificationActionButton secondButton =
+                mCarNotificationActionsView.getActionButtons().get(1);
+        CarNotificationActionButton thirdButton =
+                mCarNotificationActionsView.getActionButtons().get(2);
+
+        assertThat(List.of(
+                        firstButton.getText().toString(),
+                        secondButton.getText().toString(),
+                        thirdButton.getText().toString()))
+                .containsExactly("Answer", "Decline", "Custom").inOrder();
+    }
+
+    @Test
+    public void onBind_isNotCallStyle_isCategoryCall_doesNotReorder() {
+        finishInflateWithIsCall(/* isCall= */ true);
+        Notification notification = new Notification();
+        Notification.Action action1 = new Notification.Action.Builder(
+                /* icon= */ null, "Decline", /* pendingIntent= */ null).build();
+        Notification.Action action2 = new Notification.Action.Builder(
+                /* icon= */ null, "Answer", /* pendingIntent= */ null).build();
+        notification.actions = new Notification.Action[] { action1, action2 };
+        when(mStatusBarNotification.getNotification()).thenReturn(notification);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                new AlertEntry(mStatusBarNotification));
+
+        CarNotificationActionButton firstButton =
+                mCarNotificationActionsView.getActionButtons().get(0);
+        CarNotificationActionButton secondButton =
+                mCarNotificationActionsView.getActionButtons().get(1);
+
+        assertThat(List.of(
+                        firstButton.getText().toString(),
+                        secondButton.getText().toString()))
+                .containsExactly("Decline", "Answer").inOrder();
+    }
+
+    private void statusBarNotificationHasCallStyleActions(String... titles) {
+        Notification notification = new Notification();
+        notification.extras.putString(Notification.EXTRA_TEMPLATE,
+                "android.app.Notification$CallStyle");
+        Notification.Action[] actions = new Notification.Action[titles.length];
+        for (int i = 0; i < titles.length; i++) {
+            actions[i] = new Notification.Action.Builder(
+                    /* icon= */ null, titles[i], /* pendingIntent= */ null).build();
+        }
+        notification.actions = actions;
+        when(mStatusBarNotification.getNotification()).thenReturn(notification);
     }
 
     @Test

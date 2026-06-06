@@ -16,15 +16,22 @@
 
 package com.android.car.notification;
 
+import static android.text.TextUtils.isEmpty;
+
+import static com.android.systemui.car.Flags.promotedNotifications;
+
 import android.annotation.ColorInt;
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.app.ActivityManager;
 import android.app.Notification;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.TypedArray;
 import android.graphics.Color;
+import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.UserHandle;
@@ -36,6 +43,15 @@ import com.android.internal.graphics.ColorUtils;
 
 public class NotificationUtils {
     private static final String TAG = "NotificationUtils";
+
+    /**
+     * Key that system apps can add to the Notification extras to override the default
+     * {@link R.bool.config_useLauncherIcon} behavior. If this is set to false, a small and a large
+     * icon should be specified to be shown properly in the relevant default configuration.
+     */
+    public static final String EXTRA_USE_LAUNCHER_ICON =
+            "com.android.car.notification.EXTRA_USE_LAUNCHER_ICON";
+
     private static final int MAX_FIND_COLOR_STEPS = 15;
     private static final double MIN_COLOR_CONTRAST = 0.00001;
     private static final double MIN_CONTRAST_RATIO = 4.5;
@@ -131,6 +147,11 @@ public class NotificationUtils {
                     break;
             }
         }
+
+        if (promotedNotifications() && isProgress(alertEntry.getNotification())) {
+            return CarNotificationTypeItem.PROGRESS;
+        }
+
         Bundle extras = alertEntry.getNotification().extras;
         if (extras.containsKey(Notification.EXTRA_TITLE_BIG)
                 && extras.containsKey(Notification.EXTRA_SUMMARY_TEXT)) {
@@ -192,7 +213,7 @@ public class NotificationUtils {
         return extras.containsKey(Notification.EXTRA_PROGRESS)
                 && extras.containsKey(Notification.EXTRA_PROGRESS_MAX)
                 && hasValidProgress
-                && !notification.hasCompletedProgress();
+                && notification.getProgressState() != Notification.PROGRESS_STATE_COMPLETE;
     }
 
     private static boolean isSystemPrivilegedOrPlatformKeyInner(Context context,
@@ -337,5 +358,136 @@ public class NotificationUtils {
     public static boolean isCategoryWarning(@NonNull AlertEntry alertEntry) {
         if (alertEntry.getNotification() == null) return false;
         return Notification.CATEGORY_CAR_WARNING.equals(alertEntry.getNotification().category);
+    }
+
+    /**
+     * see {@link #hasCarPromotableCharacteristics(Notification)}
+     */
+    public static boolean hasCarPromotableCharacteristics(@NonNull AlertEntry alertEntry) {
+        if (alertEntry.getNotification() == null) return false;
+        return hasCarPromotableCharacteristics(alertEntry.getNotification());
+    }
+
+    /**
+     * Returns whether the notification has all the characteristics that make it eligible for
+     * {@link Notification#FLAG_PROMOTED_ONGOING}. This method does not factor in other criteria
+     * such user preferences for the app or channel. If this returns {@code true}, it does not
+     * guarantee that the notification will be assigned {@link Notification#FLAG_PROMOTED_ONGOING}
+     * by the system, but if this returns {@code false}, it will not.
+     * <p>
+     * We don't directly use {@link Notification#hasPromotableCharacteristics()} since in automotive
+     * we do not support the same styles as phone
+     */
+    public static boolean hasCarPromotableCharacteristics(@NonNull Notification notification) {
+        return notification.isRequestPromotedOngoing()
+                && notification.isOngoingEvent()
+                && notification.hasTitle()
+                && notification.getNotificationStyle() == null
+                && !notification.isGroupSummary()
+                && !notification.containsCustomViews()
+                && !notification.isColorizedRequested();
+    }
+
+    /**
+     * Fetches the application label given the notification. If the notification is
+     * a system
+     * generated message notification that is posting on behalf of another
+     * application, that
+     * application's name is used.
+     *
+     * The system permission
+     * {@link android.Manifest.permission#SUBSTITUTE_NOTIFICATION_APP_NAME}
+     * is required to post on behalf of another application. The notification extra
+     * should also
+     * contain a key {@link Notification#EXTRA_SUBSTITUTE_APP_NAME} with the value
+     * of
+     * the appropriate application name.
+     *
+     * @return application label. Returns {@code null} when application name is not
+     *         found.
+     */
+    @Nullable
+    public static String getAppName(Context context, StatusBarNotification sbn) {
+        final Context packageContext = sbn.getPackageContext(context);
+        final PackageManager pm = packageContext.getPackageManager();
+        final Notification notification = sbn.getNotification();
+        CharSequence name = pm.getApplicationLabel(packageContext.getApplicationInfo());
+        if (notification.extras.containsKey(Notification.EXTRA_SUBSTITUTE_APP_NAME)) {
+            // Only system packages which lump together a bunch of unrelated stuff may
+            // substitute a
+            // different name to make the purpose of the notification more clear
+            // The correct package label should always be accessible via SystemUI
+            final String subName = notification.extras.getString(
+                    Notification.EXTRA_SUBSTITUTE_APP_NAME);
+            final String pkg = sbn.getPackageName();
+            if (PackageManager.PERMISSION_GRANTED == pm.checkPermission(
+                    android.Manifest.permission.SUBSTITUTE_NOTIFICATION_APP_NAME, pkg)) {
+                name = subName;
+            } else {
+                Log.w(TAG, "warning: pkg "
+                        + pkg + " attempting to substitute app name '" + subName
+                        + "' without holding perm "
+                        + android.Manifest.permission.SUBSTITUTE_NOTIFICATION_APP_NAME);
+            }
+        }
+        if (isEmpty(name)) {
+            return null;
+        }
+        return String.valueOf(name);
+    }
+
+    /**
+     * Extracts the appropriate icon from the notification to ensure a 1:1 mapping
+     * with the car's standard notification body view. It determines whether to
+     * use the app's launcher icon or the notification's large icon.
+     *
+     * @return the icon to display, or {@code null} if none exists.
+     */
+    @Nullable
+    public static Icon getNotificationIcon(Context context, StatusBarNotification sbn) {
+        if (shouldUseLauncherIcon(context, sbn)) {
+            Icon launcherIcon = getLauncherIcon(context, sbn);
+            if (launcherIcon != null) {
+                return launcherIcon;
+            }
+            // Fallback to large icon if launcher icon is requested but not available
+        }
+        return sbn.getNotification().getLargeIcon();
+    }
+
+    /**
+     * Extracts the launcher icon from an application.
+     * @return the launcher icon as an {@link Icon}, or {@code null} if one doesn't exist or the
+     *         package is not found.
+     */
+    @Nullable
+    public static Icon getLauncherIcon(Context context, StatusBarNotification sbn) {
+        Context packageContext = sbn.getPackageContext(context);
+        // If getPackageContext fails to find the package, it returns the context it was
+        // passed. In that case, we can't get the correct launcher icon.
+        if (!sbn.getPackageName().equals(packageContext.getPackageName())) {
+            Log.w(TAG, "Could not get package context for " + sbn.getPackageName());
+            return null;
+        }
+        ApplicationInfo appInfo = packageContext.getApplicationInfo();
+        if (appInfo.icon != 0) {
+            return Icon.createWithResource(sbn.getPackageName(), appInfo.icon);
+        }
+        return null;
+    }
+
+    /**
+     * Determines whether the launcher icon should be used for a given notification.
+     *
+     * @return true if the app's launcher icon should be displayed instead of the
+     *         large icon.
+     */
+    public static boolean shouldUseLauncherIcon(Context context, StatusBarNotification sbn) {
+        Bundle notificationExtras = sbn.getNotification().extras;
+        if (notificationExtras != null && notificationExtras.containsKey(EXTRA_USE_LAUNCHER_ICON)
+                && isSystemApp(context, sbn)) {
+            return notificationExtras.getBoolean(EXTRA_USE_LAUNCHER_ICON);
+        }
+        return context.getResources().getBoolean(R.bool.config_useLauncherIcon);
     }
 }

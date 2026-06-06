@@ -28,6 +28,7 @@ import android.os.Looper;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
 import androidx.annotation.ColorInt;
@@ -178,6 +179,44 @@ public class CarNotificationActionsView extends LinearLayout implements
     }
 
     /**
+     * Re-evaluates whether the ActionsView should be visible based on the presence of actions
+     * or a visible dismiss button.
+     */
+    public void updateVisibility() {
+        View dismissButton = findViewById(R.id.dismiss_button);
+        boolean hasDismiss = dismissButton != null && dismissButton.getVisibility() == View.VISIBLE;
+        setVisibility((hasActions() || hasDismiss) ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateLayoutParams() {
+        CarNotificationActionButton dismissButton = findViewById(R.id.dismiss_button);
+        View dismissButtonContainer = findViewById(R.id.dismiss_button_container);
+        if (dismissButtonContainer == null || dismissButton == null) {
+            return;
+        }
+        LinearLayout.LayoutParams containerParams =
+                (LinearLayout.LayoutParams) dismissButtonContainer.getLayoutParams();
+        ViewGroup.LayoutParams buttonParams = dismissButton.getLayoutParams();
+
+        if (hasActions()) {
+            containerParams.width = LinearLayout.LayoutParams.WRAP_CONTENT;
+            containerParams.weight = 0f;
+            buttonParams.width = mContext.getResources().getDimensionPixelSize(
+                    R.dimen.action_button_height);
+            dismissButton.setText(null);
+            dismissButton.setImageDrawable(mContext.getDrawable(R.drawable.ic_clear));
+        } else {
+            containerParams.width = 0;
+            containerParams.weight = 1f;
+            buttonParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            dismissButton.setImageDrawable(null);
+            dismissButton.setText(mContext.getString(R.string.dismiss_button_close));
+        }
+        dismissButtonContainer.setLayoutParams(containerParams);
+        dismissButton.setLayoutParams(buttonParams);
+    }
+
+    /**
      * Binds the notification action buttons.
      *
      * @param clickHandlerFactory factory class used to generate {@link OnClickListener}s.
@@ -186,10 +225,6 @@ public class CarNotificationActionsView extends LinearLayout implements
     public void bind(NotificationClickHandlerFactory clickHandlerFactory, AlertEntry alertEntry) {
         Notification notification = alertEntry.getNotification();
         Notification.Action[] actions = notification.actions;
-        if (actions == null || actions.length == 0) {
-            setVisibility(View.GONE);
-            return;
-        }
 
         PreprocessingManager.getInstance(mContext).addCallStateListener(this);
 
@@ -211,16 +246,85 @@ public class CarNotificationActionsView extends LinearLayout implements
                 createReplyButton(clickHandlerFactory, alertEntry);
             }
             createMuteButton(clickHandlerFactory, alertEntry, canReplyMessage);
+            updateLayoutParams();
+            updateVisibility();
             return;
         }
 
-        Context packageContext = alertEntry.getStatusBarNotification().getPackageContext(mContext);
-        int length = Math.min(actions.length, MAX_NUM_ACTIONS);
+        Context packageContext = alertEntry.getStatusBarNotification()
+                .getPackageContext(mContext);
+
+        String template = alertEntry.getNotification().extras.getString(
+                Notification.EXTRA_TEMPLATE);
+        boolean isCallStyle = "android.app.Notification$CallStyle".equals(template);
+
+        if (isCallStyle && actions != null && actions.length >= 2) {
+            // The Notification framework hardcodes CallStyle actions to be [Decline, ..., Answer].
+            // See {@link android.app.Notification.CallStyle#getActionsListWithSystemActions()}.
+            // To align with AAOS UI design requiring Answer on the left and Decline next to it,
+            // we reorder them to [Answer, Decline, ...custom actions...].
+            int length = actions.length;
+            Notification.Action declineAction = actions[0];
+            Notification.Action answerAction = actions[length - 1];
+
+            List<Notification.Action> actionsToShow = new ArrayList<>();
+            List<Integer> originalIndices = new ArrayList<>();
+
+            actionsToShow.add(answerAction);
+            originalIndices.add(length - 1);
+
+            actionsToShow.add(declineAction);
+            originalIndices.add(0);
+
+            int availableSlots = MAX_NUM_ACTIONS - 2;
+            int middleActions = length - 2;
+            int toAdd = Math.min(middleActions, availableSlots);
+            for (int i = 1; i <= toAdd; i++) {
+                actionsToShow.add(actions[i]);
+                originalIndices.add(i);
+            }
+
+            int count = actionsToShow.size();
+            for (int i = 0; i < count; i++) {
+                Notification.Action action = actionsToShow.get(i);
+                int originalIndex = originalIndices.get(i);
+                CarNotificationActionButton button = mActionButtons.get(i);
+                button.setVisibility(View.VISIBLE);
+                button.setText(action.title.toString());
+
+                if (action.actionIntent != null) {
+                    button.setOnClickListener(
+                            clickHandlerFactory.getActionClickHandler(alertEntry, originalIndex));
+                }
+
+                Icon icon = action.getIcon();
+                if (icon != null) {
+                    icon.loadDrawableAsync(packageContext, button::setImageDrawable,
+                            getAsyncHandler());
+                } else {
+                    button.setImageDrawable(null);
+                }
+            }
+
+            mActionButtons.get(0).setTextColor(mCallButtonTextColor);
+            mActionButtons.get(0).setBackground(mCallButtonBackground);
+            mActionButtons.get(1).setTextColor(mDeclineButtonTextColor);
+            mActionButtons.get(1).setBackground(mDeclineButtonBackground);
+
+            updateLayoutParams();
+            updateVisibility();
+            return;
+        }
+
+        // For non-CallStyle notifications (even if category is call), we cannot safely
+        // assume the intent of each action. We bind them in the provided order and do not
+        // apply special call colors to avoid visual conflicts.
+        int length = actions == null ? 0 : Math.min(actions.length, MAX_NUM_ACTIONS);
         for (int i = 0; i < length; i++) {
             Notification.Action action = actions[i];
+
             CarNotificationActionButton button = mActionButtons.get(i);
             button.setVisibility(View.VISIBLE);
-            // clear spannables and only use the text
             button.setText(action.title.toString());
 
             if (action.actionIntent != null) {
@@ -229,21 +333,15 @@ public class CarNotificationActionsView extends LinearLayout implements
 
             Icon icon = action.getIcon();
             if (icon != null) {
-                icon.loadDrawableAsync(packageContext, button::setImageDrawable, getAsyncHandler());
+                icon.loadDrawableAsync(packageContext, button::setImageDrawable,
+                        getAsyncHandler());
             } else {
                 button.setImageDrawable(null);
             }
         }
 
-        if (mIsCategoryCall) {
-            // Notification framework is hardcoded to provide first action button as negative
-            // action and second action button as answer action.
-            // See {@link android.app.Notification.CallStyle#getActionsListWithSystemActions()}
-            mActionButtons.get(0).setTextColor(mDeclineButtonTextColor);
-            mActionButtons.get(0).setBackground(mDeclineButtonBackground);
-            mActionButtons.get(1).setTextColor(mCallButtonTextColor);
-            mActionButtons.get(1).setBackground(mCallButtonBackground);
-        }
+        updateLayoutParams();
+        updateVisibility();
     }
 
     /**
@@ -337,6 +435,15 @@ public class CarNotificationActionsView extends LinearLayout implements
         button.setTextColor(isMuted ? mUnmuteTextColor : mMuteTextColor);
         button.setImageDrawable(isMuted ? mUnmuteButtonDrawable : mMuteButtonDrawable);
         button.setBackground(isMuted ? mUnmuteButtonBackground : mActionButtonBackground);
+    }
+
+    private boolean hasActions() {
+        for (CarNotificationActionButton button : mActionButtons) {
+            if (button != null && button.getVisibility() == View.VISIBLE) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Implementation of {@link PreprocessingManager.CallStateListener} **/

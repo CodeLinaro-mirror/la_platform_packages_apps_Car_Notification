@@ -21,7 +21,7 @@
     <string name="assist_action_play_label" msgid="6278705468288338172">"Wiedergeben"</string>
     <string name="assist_action_reply_label" msgid="6946087036560525072">"Antworten"</string>
     <string name="action_mute_short" msgid="5239851786101022633">"Stummschalten"</string>
-    <string name="action_mute_long" msgid="6846675719189989477">"Unterhaltung ignorieren"</string>
+    <string name="action_mute_long" msgid="6846675719189989477">"Unterhaltung stummschalten"</string>
     <string name="action_unmute_short" msgid="7157822835069715986">"Stummschaltung aufheben"</string>
     <string name="action_unmute_long" msgid="22482625837159466">"Unterhaltung nicht mehr stummschalten"</string>
     <string name="action_canned_reply" msgid="4045960823021872834">"\"Ich fahre gerade.\""</string>
@@ -57,4 +57,5 @@
     <string name="hun_suppression_notification_title_park" msgid="2790860076784227523">"Auf dem Laufenden bleiben"</string>
     <string name="hun_suppression_notification_title_drive" msgid="4403363470548899844">"Aufs Fahren konzentrieren"</string>
     <string name="hun_suppression_notification_description" msgid="5269238832987802104">"Einige neue Benachrichtigungen werden im Benachrichtigungscenter gespeichert"</string>
+    <string name="dismiss_button_close" msgid="1414244190597057519">"Schließen"</string>
 </resources>

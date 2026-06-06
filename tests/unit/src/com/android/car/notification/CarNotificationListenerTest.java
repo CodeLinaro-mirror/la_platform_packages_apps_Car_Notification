@@ -100,6 +100,8 @@ public class CarNotificationListenerTest {
         when(mStatusBarNotification.getKey()).thenReturn(TEST_KEY);
         when(mStatusBarNotification.getOverrideGroupKey()).thenReturn(TEST_OLD_OVERRIDE_GROUP_KEY);
         when(mStatusBarNotification.getUser()).thenReturn(new UserHandle(CURRENT_USER_ID));
+        Notification notification = new Notification();
+        when(mStatusBarNotification.getNotification()).thenReturn(notification);
     }
 
     @After
@@ -407,26 +409,36 @@ public class CarNotificationListenerTest {
                 /* explanation= */ null,
                 TEST_NEW_OVERRIDE_GROUP_KEY,
                 /* channel= */ null,
-                /* overridePeople= */ new ArrayList<>(),
                 /* snoozeCriteria= */ new ArrayList<>(),
                 /* showBadge= */ false,
                 /* userSentiment= */ 0,
                 /* hidden= */ false,
                 /* lastAudiblyAlertedMs= */ 0L,
-                /* noisy= */ false,
                 /* smartActions= */ new ArrayList<>(),
                 /* smartReplies= */ new ArrayList<>(),
                 /* canBubble= */ false,
                 /* visuallyInterruptive= */ false,
                 /* isConversation= */ false,
                 /* shortcutInfo= */ null,
-                /* rankingAdjustment= */ 0,
                 /* isBubble= */ false,
                 /* proposedImportance= */ 0,
                 /* sensitiveContent= */ false,
-                /* summarization = */ null
+                /* summarization = */ null,
+                /* highestPriorityMatchingRule= */ 0
         );
         mRankingMap = new NotificationListenerService.RankingMap(
                 new NotificationListenerService.Ranking[]{ranking});
+    }
+
+    @Test
+    public void showHun_Immediately_notifiesHeadsUpManager() {
+        testingHeadsUpNotification(false);
+        UserHandle userHandle = new UserHandle(CURRENT_USER_ID);
+        when(mStatusBarNotification.getUser()).thenReturn(userHandle);
+        mCarNotificationListener.onNotificationPosted(mStatusBarNotification, mRankingMap);
+
+        mCarNotificationListener.showHunImmediately(TEST_KEY);
+
+        verify(mCarHeadsUpNotificationManager).showHunImmediately(any(AlertEntry.class));
     }
 }

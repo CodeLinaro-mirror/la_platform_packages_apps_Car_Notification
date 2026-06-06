@@ -18,16 +18,21 @@ package com.android.car.notification.headsup;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.view.View;
-import android.view.WindowManager;
 
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.android.car.notification.CarNotificationTypeItem;
+import com.android.car.notification.R;
+import com.android.car.notification.headsup.animationhelper.CarHeadsUpNotificationBottomAnimationHelper;
+import com.android.car.notification.headsup.animationhelper.HeadsUpNotificationAnimationHelper;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -43,8 +48,6 @@ public class CarHeadsUpNotificationContainerTest {
     private static final String TAG4 = "TAG2";
     private static final String TAG5 = "TAG2";
     private static final String TAG6 = "TAG2";
-    @Mock
-    WindowManager mWindowManager;
     private CarHeadsUpNotificationContainer mCarHeadsUpNotificationContainer;
     private View mNotificationView1;
     private View mNotificationView2;
@@ -53,23 +56,21 @@ public class CarHeadsUpNotificationContainerTest {
     private View mNotificationView5;
     private View mNotificationView6;
 
+    @Mock
+    private Context mMockContext;
+    @Mock
+    private Resources mMockResources;
+
     @Before
     public void setup() {
         MockitoAnnotations.initMocks(this);
 
         Context context = ApplicationProvider.getApplicationContext();
-        mCarHeadsUpNotificationContainer = new CarHeadsUpNotificationContainer(
-                context, mWindowManager) {
-            @Override
-            protected WindowManager.LayoutParams getWindowManagerLayoutParams() {
-                return null;
-            }
-        };
+        mCarHeadsUpNotificationContainer = spy(new CarHeadsUpNotificationContainer(
+                context));
+        mCarHeadsUpNotificationContainer.inflateLayout(context);
 
-        verify(mWindowManager).addView(
-                mCarHeadsUpNotificationContainer.getHunWindow(), /* params= */ null);
-
-        mCarHeadsUpNotificationContainer.getHunWindow().setVisibility(View.INVISIBLE);
+        mCarHeadsUpNotificationContainer.getHunRootView().setVisibility(View.INVISIBLE);
 
         mNotificationView1 = new View(context);
         mNotificationView1.setTag(TAG1);
@@ -83,12 +84,27 @@ public class CarHeadsUpNotificationContainerTest {
         mNotificationView5.setTag(TAG5);
         mNotificationView6 = new View(context);
         mNotificationView6.setTag(TAG6);
+
+        when(mMockContext.getResources()).thenReturn(mMockResources);
+    }
+
+    @Test
+    public void getAnimationHelper_withBottomHelper_returnsBottomHelper() {
+        String bottomHelperClass = CarHeadsUpNotificationBottomAnimationHelper.class.getName();
+        when(mMockResources.getString(R.string.config_headsUpNotificationAnimationHelper))
+                .thenReturn(bottomHelperClass);
+        CarHeadsUpNotificationContainer container =
+                new CarHeadsUpNotificationContainer(mMockContext);
+
+        HeadsUpNotificationAnimationHelper helper = container.getAnimationHelper();
+
+        assertThat(helper).isInstanceOf(CarHeadsUpNotificationBottomAnimationHelper.class);
     }
 
     @Test
     public void displayNotification_emptyContent_notificationOnlyChildInContentView() {
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
-                CarNotificationTypeItem.INBOX);
+                CarNotificationTypeItem.INBOX, false);
 
         assertThat(mCarHeadsUpNotificationContainer.getHunContent().getChildCount()).isEqualTo(1);
         assertThat(
@@ -99,10 +115,10 @@ public class CarHeadsUpNotificationContainerTest {
     @Test
     public void displayNotification_lowerImportanceContent_higherImportanceOnTop() {
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
-                CarNotificationTypeItem.INBOX);
+                CarNotificationTypeItem.INBOX, false);
 
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView2,
-                CarNotificationTypeItem.CALL);
+                CarNotificationTypeItem.CALL, false);
 
         assertThat(
                 mCarHeadsUpNotificationContainer.getHunContent().getChildAt(1).getTag()).isEqualTo(
@@ -112,13 +128,37 @@ public class CarHeadsUpNotificationContainerTest {
     @Test
     public void displayNotification_higherImportanceContent_lowerImportanceBehind() {
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
-                CarNotificationTypeItem.CALL);
+                CarNotificationTypeItem.CALL, false);
 
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView2,
-                CarNotificationTypeItem.INBOX);
+                CarNotificationTypeItem.INBOX, false);
 
         assertThat(
                 mCarHeadsUpNotificationContainer.getHunContent().getChildAt(0).getTag()).isEqualTo(
+                TAG2);
+    }
+
+    @Test
+    public void displayNotification_promotedImportance_higherThanWarningLowerThanEmergency() {
+        mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
+                CarNotificationTypeItem.WARNING, false);
+
+        mCarHeadsUpNotificationContainer.displayNotification(mNotificationView2,
+                CarNotificationTypeItem.EMERGENCY, false);
+
+        mCarHeadsUpNotificationContainer.displayNotification(mNotificationView3,
+                CarNotificationTypeItem.INBOX, true);
+
+        assertThat(
+                mCarHeadsUpNotificationContainer.getHunContent().getChildAt(0).getTag()).isEqualTo(
+                TAG1);
+
+        assertThat(
+                mCarHeadsUpNotificationContainer.getHunContent().getChildAt(1).getTag()).isEqualTo(
+                TAG3);
+
+        assertThat(
+                mCarHeadsUpNotificationContainer.getHunContent().getChildAt(2).getTag()).isEqualTo(
                 TAG2);
     }
 
@@ -127,7 +167,7 @@ public class CarHeadsUpNotificationContainerTest {
         displayOneNotificationOfEveryImportance();
 
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView6,
-                CarNotificationTypeItem.MESSAGE);
+                CarNotificationTypeItem.MESSAGE, false);
 
         assertThat(
                 mCarHeadsUpNotificationContainer.getHunContent().getChildAt(1).getTag()).isEqualTo(
@@ -139,7 +179,7 @@ public class CarHeadsUpNotificationContainerTest {
         displayOneNotificationOfEveryImportance();
 
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView6,
-                CarNotificationTypeItem.CALL);
+                CarNotificationTypeItem.CALL, false);
 
         assertThat(
                 mCarHeadsUpNotificationContainer.getHunContent().getChildAt(2).getTag()).isEqualTo(
@@ -151,7 +191,7 @@ public class CarHeadsUpNotificationContainerTest {
         displayOneNotificationOfEveryImportance();
 
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView6,
-                CarNotificationTypeItem.NAVIGATION);
+                CarNotificationTypeItem.NAVIGATION, false);
 
         assertThat(
                 mCarHeadsUpNotificationContainer.getHunContent().getChildAt(3).getTag()).isEqualTo(
@@ -163,7 +203,7 @@ public class CarHeadsUpNotificationContainerTest {
         displayOneNotificationOfEveryImportance();
 
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView6,
-                CarNotificationTypeItem.WARNING);
+                CarNotificationTypeItem.WARNING, false);
 
         assertThat(
                 mCarHeadsUpNotificationContainer.getHunContent().getChildAt(4).getTag()).isEqualTo(
@@ -175,7 +215,7 @@ public class CarHeadsUpNotificationContainerTest {
         displayOneNotificationOfEveryImportance();
 
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView6,
-                CarNotificationTypeItem.EMERGENCY);
+                CarNotificationTypeItem.EMERGENCY, false);
 
         assertThat(
                 mCarHeadsUpNotificationContainer.getHunContent().getChildAt(5).getTag()).isEqualTo(
@@ -185,7 +225,7 @@ public class CarHeadsUpNotificationContainerTest {
     @Test
     public void removeNotification_oneViewInContent_contentEmpty() {
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
-                CarNotificationTypeItem.INBOX);
+                CarNotificationTypeItem.INBOX, false);
 
         mCarHeadsUpNotificationContainer.removeNotification(mNotificationView1);
 
@@ -245,16 +285,56 @@ public class CarHeadsUpNotificationContainerTest {
         assertThat(mCarHeadsUpNotificationContainer.getHunContent().getChildAt(4)).isEqualTo(null);
     }
 
+    @Test
+    public void initializeVisibility_setsRootViewInvisible() {
+        mCarHeadsUpNotificationContainer.getHunRootView().setVisibility(View.VISIBLE);
+        mCarHeadsUpNotificationContainer.initializeVisibility();
+        assertThat(mCarHeadsUpNotificationContainer.getHunRootView().getVisibility())
+                .isEqualTo(View.INVISIBLE);
+    }
+
+    @Test
+    public void displayNotification_shouldShow_callsPresentContainer() {
+        // Base setup makes shouldShowHunPanel() true
+        mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
+                CarNotificationTypeItem.INBOX, false);
+        verify(mCarHeadsUpNotificationContainer).presentContainer();
+    }
+
+    @Test
+    public void removeNotification_shouldHide_callsDismissContainer() {
+        mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
+                CarNotificationTypeItem.INBOX, false);
+        mCarHeadsUpNotificationContainer.removeNotification(mNotificationView1);
+        verify(mCarHeadsUpNotificationContainer).dismissContainer();
+    }
+
+    @Test
+    public void presentContainer_defaultImpl_setsRootViewVisible() {
+        mCarHeadsUpNotificationContainer.getHunRootView().setVisibility(View.INVISIBLE);
+        mCarHeadsUpNotificationContainer.presentContainer();
+        assertThat(mCarHeadsUpNotificationContainer.getHunRootView().getVisibility()).isEqualTo(
+                View.VISIBLE);
+    }
+
+    @Test
+    public void dismissContainer_defaultImpl_setsRootViewInvisible() {
+        mCarHeadsUpNotificationContainer.getHunRootView().setVisibility(View.VISIBLE);
+        mCarHeadsUpNotificationContainer.dismissContainer();
+        assertThat(mCarHeadsUpNotificationContainer.getHunRootView().getVisibility()).isEqualTo(
+                View.INVISIBLE);
+    }
+
     private void displayOneNotificationOfEveryImportance() {
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView1,
-                CarNotificationTypeItem.INBOX);
+                CarNotificationTypeItem.INBOX, false);
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView2,
-                CarNotificationTypeItem.CALL);
+                CarNotificationTypeItem.CALL, false);
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView3,
-                CarNotificationTypeItem.NAVIGATION);
+                CarNotificationTypeItem.NAVIGATION, false);
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView4,
-                CarNotificationTypeItem.WARNING);
+                CarNotificationTypeItem.WARNING, false);
         mCarHeadsUpNotificationContainer.displayNotification(mNotificationView5,
-                CarNotificationTypeItem.EMERGENCY);
+                CarNotificationTypeItem.EMERGENCY, false);
     }
 }

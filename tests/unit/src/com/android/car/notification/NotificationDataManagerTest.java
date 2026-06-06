@@ -314,23 +314,21 @@ public class NotificationDataManagerTest {
                     /* overrideGroupKey= */ "",
                     new NotificationChannel(key, key, importance),
                     new ArrayList<>(),
-                    new ArrayList<>(),
                     /* showBadge= */ false,
                     USER_SENTIMENT_NEUTRAL,
                     /* hidden= */ false,
                     /* lastAudiblyAlertedMs= */ 0,
-                    /* noisy= */ false,
                     new ArrayList<>(),
                     new ArrayList<>(),
                     /* canBubble= */ false,
                     /* visuallyInterruptive= */ false,
                     /* isConversation= */ false,
                     /* shortcutInfo= */ null,
-                    /* rankingAdjustment= */ 0,
                     /* isBubble= */ false,
                     /* proposedImportance= */ 0,
                     /* sensitiveContent= */ false,
-                    /* summarization = */ null
+                    /* summarization = */ null,
+                    /* highestPriorityMatchingRule= */ 0
             );
             rankings[i] = ranking;
         }
@@ -338,4 +336,3 @@ public class NotificationDataManagerTest {
         return new NotificationListenerService.RankingMap(rankings);
     }
 }
-

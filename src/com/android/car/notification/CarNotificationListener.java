@@ -35,6 +35,8 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.car.notification.headsup.CarHeadsUpNotificationAppContainer;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -87,15 +89,18 @@ public class CarNotificationListener extends NotificationListenerService impleme
             CarHeadsUpNotificationManager carHeadsUpNotificationManager) {
         try {
             mNotificationDataManager = NotificationDataManager.getInstance();
-            registerAsSystemService(context,
-                    new ComponentName(context.getPackageName(), getClass().getCanonicalName()),
-                    NotificationUtils.getCurrentUser(context));
             mHeadsUpManager = carHeadsUpNotificationManager;
             mHeadsUpManager.registerHeadsUpNotificationStateChangeListener(this);
             mHeadsUpManager.setRankingMapProvider(this);
 
             carUxRestrictionManagerWrapper.setCarHeadsUpNotificationManager(
                     carHeadsUpNotificationManager);
+            PreprocessingManager.getInstance(context).setCarUxRestrictionManagerWrapper(
+                    carUxRestrictionManagerWrapper);
+
+            registerAsSystemService(context,
+                    new ComponentName(context.getPackageName(), getClass().getCanonicalName()),
+                    NotificationUtils.getCurrentUser(context));
         } catch (RemoteException e) {
             Log.e(TAG, "Unable to register notification listener", e);
         }
@@ -179,6 +184,7 @@ public class CarNotificationListener extends NotificationListenerService impleme
 
         if (alertEntry != null) {
             mActiveNotifications.remove(alertEntry.getKey());
+            updatePromotedNotifications(List.of(alertEntry), /* removed= */ true);
         } else {
             // HUN notifications are not tracked in mActiveNotifications but still need to be
             // removed
@@ -244,6 +250,16 @@ public class CarNotificationListener extends NotificationListenerService impleme
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
+    /**
+     * Shows the notification with the given key as a heads-up notification.
+     */
+    public void showHunImmediately(String key) {
+        AlertEntry alertEntry = mActiveNotifications.get(key);
+        if (alertEntry != null) {
+            mHeadsUpManager.showHunImmediately(alertEntry);
+        }
+    }
+
     @Override
     public RankingMap getCurrentRanking() {
         return mRankingMap;
@@ -255,6 +271,8 @@ public class CarNotificationListener extends NotificationListenerService impleme
                 Collectors.toConcurrentMap(StatusBarNotification::getKey, AlertEntry::new));
         mRankingMap = super.getCurrentRanking();
         mIsListenerConnected = true;
+        updatePromotedNotifications(new ArrayList<>(mActiveNotifications.values()),
+                /* removed= */ false);
     }
 
     @Override
@@ -275,6 +293,7 @@ public class CarNotificationListener extends NotificationListenerService impleme
         mHeadsUpManager.clearCache();
         mNotificationDataManager.clearAll();
         mActiveNotifications.clear();
+        PromotedNotificationsRepository.Companion.getInstance().clearPromotedNotifications();
     }
 
     /**
@@ -320,6 +339,13 @@ public class CarNotificationListener extends NotificationListenerService impleme
                 || sbn.getUser().getIdentifier() == UserHandle.USER_ALL);
     }
 
+    private void updatePromotedNotifications(List<AlertEntry> changedEntries,
+            boolean removed) {
+        PromotedNotificationsRepository pnr =
+                PromotedNotificationsRepository.Companion.getInstance();
+        pnr.updateFromAlertEntries(getContext(), changedEntries, /* isHeadsUp= */ false, removed);
+    }
+
     @Override
     public void onStateChange(AlertEntry alertEntry,
             CarHeadsUpNotificationManager.HeadsUpState headsUpState) {
@@ -339,6 +365,7 @@ public class CarNotificationListener extends NotificationListenerService impleme
     private void postNewNotification(AlertEntry alertEntry) {
         mActiveNotifications.put(alertEntry.getKey(), alertEntry);
         sendNotificationEventToHandler(alertEntry, NOTIFY_NOTIFICATION_POSTED);
+        updatePromotedNotifications(List.of(alertEntry), /* removed= */ false);
     }
 
     private void removeNotification(AlertEntry alertEntry) {

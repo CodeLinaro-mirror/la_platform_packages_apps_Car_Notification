@@ -22,7 +22,9 @@ import static android.view.ViewTreeObserver.OnGlobalLayoutListener;
 
 import static com.android.car.assist.client.CarAssistUtils.isCarCompatibleMessagingNotification;
 import static com.android.car.notification.CarNotificationDiff.sameNotificationKey;
+import static com.android.car.notification.NotificationUtils.hasCarPromotableCharacteristics;
 import static com.android.car.notification.NotificationUtils.isCategoryCall;
+import static com.android.systemui.car.Flags.promotedNotifications;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -56,6 +58,7 @@ import com.android.car.notification.template.MessageNotificationViewHolder;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -169,7 +172,8 @@ public class CarHeadsUpNotificationManager
         mDuration = mContext.getResources().getInteger(R.integer.headsup_notification_duration_ms);
         mMinDisplayDuration = mContext.getResources().getInteger(
                 R.integer.heads_up_notification_minimum_time);
-        mAnimationHelper = getAnimationHelper();
+        mHunContainer = hunContainer;
+        mAnimationHelper = mHunContainer.getAnimationHelper();
 
         mKeyguardManager = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         mPreprocessingManager = PreprocessingManager.getInstance(context);
@@ -181,7 +185,6 @@ public class CarHeadsUpNotificationManager
         });
         mClickHandlerFactory.setHunDismissCallback(
                 (launchResult, alertEntry) -> dismissHun(alertEntry, /* shouldAnimate= */ true));
-        mHunContainer = hunContainer;
         mIsSuppressAndThrottleHeadsUp = context.getResources().getBoolean(
                 R.bool.config_suppressAndThrottleHeadsUp);
         mClock = Clock.systemUTC();
@@ -231,17 +234,7 @@ public class CarHeadsUpNotificationManager
         mNotificationDataManager = notificationDataManager;
     }
 
-    private HeadsUpNotificationAnimationHelper getAnimationHelper() {
-        String helperName = mContext.getResources().getString(
-                R.string.config_headsUpNotificationAnimationHelper);
-        try {
-            Class<?> clazz = Class.forName(helperName);
-            return (HeadsUpNotificationAnimationHelper) clazz.getConstructor().newInstance();
-        } catch (Exception e) {
-            throw new IllegalArgumentException(
-                    String.format("Invalid animation helper: %s", helperName), e);
-        }
-    }
+
 
     /**
      * Show the notification as a heads-up if the {@link AlertEntry} metadata meets the criteria,
@@ -288,6 +281,23 @@ public class CarHeadsUpNotificationManager
             return false;
         }
 
+        showOrScheduleHeadsUp(alertEntry);
+        return true;
+    }
+
+    /**
+     * Shows a heads-up notification for the given {@link AlertEntry}.
+     */
+    public void showHunImmediately(AlertEntry alertEntry) {
+        if (!canShowOrScheduleHeadsUp(alertEntry)) {
+            return;
+        }
+
+        showHeadsUp(mPreprocessingManager.optimizeForDriving(alertEntry));
+    }
+
+    private void showOrScheduleHeadsUp(AlertEntry alertEntry) {
+        boolean isActiveHunUpdate = canUpdate(alertEntry);
         if (mIsSuppressAndThrottleHeadsUp && !isActiveHunUpdate) {
             // never throttle an update to an active HUN already shown to user
             mCarHeadsUpNotificationQueue.addToQueue(alertEntry);
@@ -296,7 +306,6 @@ public class CarHeadsUpNotificationManager
         } else {
             showHeadsUp(mPreprocessingManager.optimizeForDriving(alertEntry));
         }
-        return true;
     }
 
     private void showOrScheduleCallHun(AlertEntry alertEntry) {
@@ -448,8 +457,7 @@ public class CarHeadsUpNotificationManager
             HeadsUpEntry newActiveHeadsUpNotification = new HeadsUpEntry(
                     alertEntry.getStatusBarNotification());
             handleHeadsUpNotificationStateChanged(alertEntry, HeadsUpState.SHOWN);
-            mActiveHeadsUpNotifications.put(alertEntry.getKey(),
-                    newActiveHeadsUpNotification);
+            addActiveHeadsUpNotification(newActiveHeadsUpNotification);
             newActiveHeadsUpNotification.mIsAlertAgain = alertAgain(
                     alertEntry.getNotification());
             newActiveHeadsUpNotification.mIsNewHeadsUp = true;
@@ -501,8 +509,10 @@ public class CarHeadsUpNotificationManager
             currentNotification.setNotificationView(mInflater.inflate(
                     notificationTypeItem.getHeadsUpTemplate(),
                     null));
+            boolean isPromoted = promotedNotifications()
+                    && hasCarPromotableCharacteristics(alertEntry);
             mHunContainer.displayNotification(currentNotification.getNotificationView(),
-                    notificationTypeItem);
+                    notificationTypeItem, isPromoted);
             currentNotification.setViewHolder(
                     notificationTypeItem.getViewHolder(currentNotification.getNotificationView(),
                             mClickHandlerFactory));
@@ -628,8 +638,8 @@ public class CarHeadsUpNotificationManager
     }
 
     private void setAutoDismissViews(HeadsUpEntry currentNotification, AlertEntry alertEntry) {
-        // Should not auto dismiss if HUN has a full screen Intent.
-        if (hasFullScreenIntent(alertEntry)) {
+        // Should not auto dismiss if HUN has a full screen Intent or is a call.
+        if (hasFullScreenIntent(alertEntry) || isCategoryCall(alertEntry)) {
             return;
         }
         currentNotification.getHandler().removeCallbacksAndMessages(null);
@@ -731,6 +741,9 @@ public class CarHeadsUpNotificationManager
             mHunContainer.removeNotification(view);
         }
         mActiveHeadsUpNotifications.remove(alertEntry.getKey());
+        // Remove for now as HeadsUp is going away. If this is moving to the notification center,
+        // it will be re-posted there via the state change listener.
+        updatePromotedNotifications(alertEntry, /* remove= */ true);
     }
 
     /**
@@ -826,6 +839,13 @@ public class CarHeadsUpNotificationManager
             Log.d(TAG, "Notification category: " + notification.category);
         }
 
+        if (promotedNotifications()) {
+            // Allow for Call, nav TBT and promotable categories.
+            return isCategoryCall(alertEntry)
+                    || Notification.CATEGORY_NAVIGATION.equals(notification.category)
+                    || hasCarPromotableCharacteristics(alertEntry);
+        }
+
         // Allow for Call, and nav TBT categories.
         return isCategoryCall(alertEntry)
                 || Notification.CATEGORY_NAVIGATION.equals(notification.category);
@@ -845,6 +865,14 @@ public class CarHeadsUpNotificationManager
      */
     private void tagCurrentActiveHunToBeRemoved(AlertEntry alertEntry) {
         mHeadsUpNotificationsToBeRemoved.add(alertEntry.getKey());
+    }
+
+    private void updatePromotedNotifications(AlertEntry changedEntry,
+            boolean remove) {
+        PromotedNotificationsRepository pnr =
+                PromotedNotificationsRepository.Companion.getInstance();
+        pnr.updateFromAlertEntries(mContext, Collections.singletonList(changedEntry),
+                /* isHeadsUp= */ true, remove);
     }
 
     @Override
@@ -885,6 +913,7 @@ public class CarHeadsUpNotificationManager
     @VisibleForTesting
     void addActiveHeadsUpNotification(HeadsUpEntry headsUpEntry) {
         mActiveHeadsUpNotifications.put(headsUpEntry.getKey(), headsUpEntry);
+        updatePromotedNotifications(headsUpEntry, /* remove= */ false);
     }
 
     @VisibleForTesting

@@ -29,7 +29,7 @@
     <string name="toast_message_sent_success" msgid="1159956191974273064">"Se envió correctamente el mensaje."</string>
     <string name="notification_service_label" msgid="7512186049723777468">"Servicio de detección de notificaciones del vehículo"</string>
     <string name="notifications" msgid="2865534625906329283">"Centro de notificaciones"</string>
-    <string name="clear_all" msgid="1845314281571237722">"Cerrar todo"</string>
+    <string name="clear_all" msgid="1845314281571237722">"Borrar todo"</string>
     <string name="ellipsized_string" msgid="6993649229498857557">"…"</string>
     <string name="show_more" msgid="7291378544926443344">"Mostrar más"</string>
     <string name="notification_header" msgid="324550431063568049">"Notificaciones"</string>
@@ -57,4 +57,5 @@
     <string name="hun_suppression_notification_title_park" msgid="2790860076784227523">"Mantente al tanto de las novedades"</string>
     <string name="hun_suppression_notification_title_drive" msgid="4403363470548899844">"Enfócate en el camino"</string>
     <string name="hun_suppression_notification_description" msgid="5269238832987802104">"Se guardaron algunas notificaciones nuevas en el Centro de notificaciones"</string>
+    <string name="dismiss_button_close" msgid="1414244190597057519">"Descartar"</string>
 </resources>
