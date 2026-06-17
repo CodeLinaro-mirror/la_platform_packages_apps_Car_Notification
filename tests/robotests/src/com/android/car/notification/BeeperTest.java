@@ -31,7 +31,6 @@ import android.provider.Settings;
 import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
 
-import com.android.car.notification.R;
 import com.android.car.notification.testutils.ShadowRingtoneManager;
 
 import org.junit.Before;
@@ -48,7 +47,6 @@ import org.robolectric.shadows.ShadowMediaPlayer.State;
 import org.robolectric.shadows.util.DataSource;
 
 import java.io.IOException;
-
 
 @RunWith(RobolectricTestRunner.class)
 @Config(shadows = {ShadowRingtoneManager.class})

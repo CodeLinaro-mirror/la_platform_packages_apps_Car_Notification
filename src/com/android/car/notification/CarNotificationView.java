@@ -395,7 +395,7 @@ public class CarNotificationView extends ConstraintLayout
             animator.setStartDelay(delay);
             animators.add(animator);
         }
-        ObjectAnimator[] animatorsArray = animators.toArray(new ObjectAnimator[animators.size()]);
+        ObjectAnimator[] animatorsArray = animators.toArray(new ObjectAnimator[0]);
 
         AnimatorSet animatorSet = new AnimatorSet();
         animatorSet.playTogether(animatorsArray);
