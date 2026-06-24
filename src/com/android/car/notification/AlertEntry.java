@@ -77,6 +77,13 @@ public class AlertEntry {
         return mStatusBarNotification;
     }
 
+    /**
+     * Updates the status bar notification payload.
+     */
+    public void updateNotification(StatusBarNotification statusBarNotification) {
+        mStatusBarNotification = statusBarNotification;
+    }
+
     NotificationClickHandlerFactory getClickHandlerFactory() {
         return mClickHandlerFactory;
     }
