@@ -34,14 +34,21 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.RemoteException;
 import android.os.UserHandle;
+import android.platform.test.annotations.RequiresFlagsDisabled;
+import android.platform.test.annotations.RequiresFlagsEnabled;
+import android.platform.test.flag.junit.CheckFlagsRule;
+import android.platform.test.flag.junit.DeviceFlagsValueProvider;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import com.android.systemui.car.Flags;
+
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
@@ -56,6 +63,9 @@ public class CarNotificationListenerTest {
     private static final String TEST_KEY = "TEST_KEY";
     private static final String TEST_OLD_OVERRIDE_GROUP_KEY = "TEST_OLD_OVERRIDE_GROUP_KEY";
     private static final String TEST_NEW_OVERRIDE_GROUP_KEY = "TEST_NEW_OVERRIDE_GROUP_KEY";
+
+    @Rule
+    public final CheckFlagsRule mCheckFlagsRule = DeviceFlagsValueProvider.createCheckFlagsRule();
 
     private final Object mLock = new Object();
     private CarNotificationListener mCarNotificationListener;
@@ -383,6 +393,151 @@ public class CarNotificationListenerTest {
         mCarNotificationListener.onNotificationRankingUpdate(mRankingMap);
 
         verify(mHandler).sendMessage(any(Message.class));
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_MAGIC_CUE)
+    public void onNotificationRankingUpdate_smartActionsAdded_notifiesHandler() {
+        testingHeadsUpNotification(false);
+        UserHandle userHandle = new UserHandle(CURRENT_USER_ID);
+        when(mStatusBarNotification.getUser()).thenReturn(userHandle);
+        mCarNotificationListener.onNotificationPosted(mStatusBarNotification, mRankingMap);
+        when(mStatusBarNotification.getOverrideGroupKey()).thenReturn(TEST_NEW_OVERRIDE_GROUP_KEY);
+        reset(mHandler);
+
+        ArrayList<Notification.Action> smartActions = new ArrayList<>();
+        smartActions.add(new Notification.Action.Builder(0, "Navigate", null).build());
+        NotificationListenerService.RankingMap newRankingMap =
+                createRankingMapWithSuggestions(TEST_KEY, smartActions, new ArrayList<>());
+
+        mCarNotificationListener.onNotificationRankingUpdate(newRankingMap);
+
+        verify(mHandler).sendMessage(any(Message.class));
+        AlertEntry activeEntry = mCarNotificationListener.getNotifications().get(TEST_KEY);
+        assertThat(activeEntry.getRanking()).isNotNull();
+        assertThat(activeEntry.getRanking().getSmartActions()).hasSize(1);
+        assertThat(activeEntry.getRanking().getSmartActions().get(0).title.toString())
+                .isEqualTo("Navigate");
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_MAGIC_CUE)
+    public void onNotificationRankingUpdate_smartRepliesAdded_notifiesHandler() {
+        testingHeadsUpNotification(false);
+        UserHandle userHandle = new UserHandle(CURRENT_USER_ID);
+        when(mStatusBarNotification.getUser()).thenReturn(userHandle);
+        mCarNotificationListener.onNotificationPosted(mStatusBarNotification, mRankingMap);
+        when(mStatusBarNotification.getOverrideGroupKey()).thenReturn(TEST_NEW_OVERRIDE_GROUP_KEY);
+        reset(mHandler);
+
+        ArrayList<CharSequence> smartReplies = new ArrayList<>();
+        smartReplies.add("Reply Text");
+        NotificationListenerService.RankingMap newRankingMap =
+                createRankingMapWithSuggestions(TEST_KEY, new ArrayList<>(), smartReplies);
+
+        mCarNotificationListener.onNotificationRankingUpdate(newRankingMap);
+
+        verify(mHandler).sendMessage(any(Message.class));
+        AlertEntry activeEntry = mCarNotificationListener.getNotifications().get(TEST_KEY);
+        assertThat(activeEntry.getRanking()).isNotNull();
+        assertThat(activeEntry.getRanking().getSmartReplies()).hasSize(1);
+        assertThat(activeEntry.getRanking().getSmartReplies().get(0).toString())
+                .isEqualTo("Reply Text");
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_MAGIC_CUE)
+    public void onNotificationRankingUpdate_noSuggestionsChange_doesNotNotifyHandler() {
+        testingHeadsUpNotification(false);
+        UserHandle userHandle = new UserHandle(CURRENT_USER_ID);
+        when(mStatusBarNotification.getUser()).thenReturn(userHandle);
+
+        ArrayList<Notification.Action> smartActions = new ArrayList<>();
+        smartActions.add(new Notification.Action.Builder(0, "Navigate", null).build());
+        NotificationListenerService.RankingMap initialRankingMap =
+                createRankingMapWithSuggestions(TEST_KEY, smartActions, new ArrayList<>());
+
+        mCarNotificationListener.onNotificationPosted(mStatusBarNotification, initialRankingMap);
+        when(mStatusBarNotification.getOverrideGroupKey()).thenReturn(TEST_NEW_OVERRIDE_GROUP_KEY);
+        reset(mHandler);
+
+        ArrayList<Notification.Action> newSmartActions = new ArrayList<>();
+        newSmartActions.add(new Notification.Action.Builder(0, "Navigate", null).build());
+        NotificationListenerService.RankingMap newRankingMap =
+                createRankingMapWithSuggestions(TEST_KEY, newSmartActions, new ArrayList<>());
+
+        mCarNotificationListener.onNotificationRankingUpdate(newRankingMap);
+
+        verify(mHandler, never()).sendMessage(any(Message.class));
+    }
+
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_MAGIC_CUE)
+    public void onNotificationRankingUpdate_forwardsToHeadsUpManager() {
+        mCarNotificationListener.onNotificationRankingUpdate(mRankingMap);
+
+        verify(mCarHeadsUpNotificationManager).onNotificationRankingUpdate(mRankingMap);
+    }
+
+    @Test
+    @RequiresFlagsDisabled(Flags.FLAG_MAGIC_CUE)
+    public void onNotificationRankingUpdate_flagDisabled_doesNotProcessSuggestions() {
+        testingHeadsUpNotification(false);
+        UserHandle userHandle = new UserHandle(CURRENT_USER_ID);
+        when(mStatusBarNotification.getUser()).thenReturn(userHandle);
+        mCarNotificationListener.onNotificationPosted(mStatusBarNotification, mRankingMap);
+        when(mStatusBarNotification.getOverrideGroupKey()).thenReturn(TEST_NEW_OVERRIDE_GROUP_KEY);
+        reset(mHandler);
+
+        ArrayList<Notification.Action> smartActions = new ArrayList<>();
+        smartActions.add(new Notification.Action.Builder(0, "Navigate", null).build());
+        NotificationListenerService.RankingMap newRankingMap =
+                createRankingMapWithSuggestions(TEST_KEY, smartActions, new ArrayList<>());
+
+        mCarNotificationListener.onNotificationRankingUpdate(newRankingMap);
+
+        // Should not notify handler
+        verify(mHandler, never()).sendMessage(any(Message.class));
+        verify(mCarHeadsUpNotificationManager, never()).onNotificationRankingUpdate(any());
+
+        // AlertEntry should not have the ranking set since flag is disabled
+        AlertEntry activeEntry = mCarNotificationListener.getNotifications().get(TEST_KEY);
+        assertThat(activeEntry.getRanking()).isNull();
+    }
+
+    private NotificationListenerService.RankingMap createRankingMapWithSuggestions(
+            String key, ArrayList<Notification.Action> actions, ArrayList<CharSequence> replies) {
+        NotificationListenerService.Ranking ranking = new NotificationListenerService.Ranking();
+        ranking.populate(
+                key,
+                /* rank= */ 0,
+                /* matchesInterruptionFilter= */ false,
+                /* visibilityOverride= */ 0,
+                /* suppressedVisualEffects= */ 0,
+                /* importance= */ NotificationManager.IMPORTANCE_DEFAULT,
+                /* explanation= */ null,
+                TEST_NEW_OVERRIDE_GROUP_KEY,
+                /* channel= */ null,
+                /* snoozeCriteria= */ new ArrayList<>(),
+                /* showBadge= */ false,
+                /* userSentiment= */ 0,
+                /* hidden= */ false,
+                /* lastAudiblyAlertedMs= */ 0L,
+                actions,
+                replies,
+                /* canBubble= */ false,
+                /* visuallyInterruptive= */ false,
+                /* isConversation= */ false,
+                /* shortcutInfo= */ null,
+                /* isBubble= */ false,
+                /* proposedImportance= */ 0,
+                /* sensitiveContent= */ false,
+                /* summarization = */ null,
+                /* highestPriorityMatchingRule= */ 0
+        );
+        return new NotificationListenerService.RankingMap(
+                new NotificationListenerService.Ranking[]{ranking});
     }
 
     private void testingHeadsUpNotification(boolean isHeadsUpNotification) {

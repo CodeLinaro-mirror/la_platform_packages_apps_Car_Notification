@@ -43,6 +43,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
+import android.platform.test.annotations.RequiresFlagsDisabled;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.platform.test.flag.junit.CheckFlagsRule;
 import android.platform.test.flag.junit.DeviceFlagsValueProvider;
@@ -749,5 +750,106 @@ public class CarHeadsUpNotificationManagerTest {
 
         verify(headsUpEntry.getHandler()).removeCallbacksAndMessages(any());
         verify(headsUpEntry.getHandler()).postDelayed(any(), anyLong());
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_MAGIC_CUE)
+    public void onNotificationRankingUpdate_updatesActiveNotificationRanking()
+            throws PackageManager.NameNotFoundException {
+        createCarHeadsUpNotificationManager();
+        Looper.prepare();
+        HeadsUpEntry headsUpEntry =
+                new HeadsUpEntry(mAlertEntryMessageHeadsUp.getStatusBarNotification());
+        mManager.addActiveHeadsUpNotification(headsUpEntry);
+
+        NotificationListenerService.Ranking ranking = new NotificationListenerService.Ranking();
+        ArrayList<Notification.Action> actions = new ArrayList<>();
+        actions.add(new Notification.Action.Builder(0, "Navigate", null).build());
+        ranking.populate(
+                mAlertEntryMessageHeadsUp.getKey(),
+                /* rank= */ 0,
+                /* matchesInterruptionFilter= */ false,
+                /* visibilityOverride= */ 0,
+                /* suppressedVisualEffects= */ 0,
+                /* importance= */ NotificationManager.IMPORTANCE_HIGH,
+                /* explanation= */ null,
+                OVERRIDE_GROUP_KEY,
+                /* channel= */ null,
+                /* snoozeCriteria= */ new ArrayList<>(),
+                /* showBadge= */ false,
+                /* userSentiment= */ 0,
+                /* hidden= */ false,
+                /* lastAudiblyAlertedMs= */ 0L,
+                actions,
+                /* smartReplies= */ new ArrayList<>(),
+                /* canBubble= */ false,
+                /* visuallyInterruptive= */ false,
+                /* isConversation= */ false,
+                /* shortcutInfo= */ null,
+                /* isBubble= */ false,
+                /* proposedImportance= */ 0,
+                /* sensitiveContent= */ false,
+                /* summarization = */ null,
+                /* highestPriorityMatchingRule= */ 0
+        );
+        NotificationListenerService.RankingMap rankingMap =
+                new NotificationListenerService.RankingMap(
+                        new NotificationListenerService.Ranking[]{ranking});
+
+        mManager.onNotificationRankingUpdate(rankingMap);
+
+        assertThat(headsUpEntry.getRanking()).isNotNull();
+        assertThat(headsUpEntry.getRanking().getSmartActions()).hasSize(1);
+        assertThat(headsUpEntry.getRanking().getSmartActions().get(0).title.toString())
+                .isEqualTo("Navigate");
+    }
+
+    @Test
+    @RequiresFlagsDisabled(Flags.FLAG_MAGIC_CUE)
+    public void onNotificationRankingUpdate_flagDisabled_doesNotUpdateActiveNotificationRanking()
+            throws PackageManager.NameNotFoundException {
+        createCarHeadsUpNotificationManager();
+        Looper.prepare();
+        HeadsUpEntry headsUpEntry =
+                new HeadsUpEntry(mAlertEntryMessageHeadsUp.getStatusBarNotification());
+        mManager.addActiveHeadsUpNotification(headsUpEntry);
+
+        NotificationListenerService.Ranking ranking = new NotificationListenerService.Ranking();
+        ArrayList<Notification.Action> actions = new ArrayList<>();
+        actions.add(new Notification.Action.Builder(0, "Navigate", null).build());
+        ranking.populate(
+                mAlertEntryMessageHeadsUp.getKey(),
+                /* rank= */ 0,
+                /* matchesInterruptionFilter= */ false,
+                /* visibilityOverride= */ 0,
+                /* suppressedVisualEffects= */ 0,
+                /* importance= */ NotificationManager.IMPORTANCE_HIGH,
+                /* explanation= */ null,
+                OVERRIDE_GROUP_KEY,
+                /* channel= */ null,
+                /* snoozeCriteria= */ new ArrayList<>(),
+                /* showBadge= */ false,
+                /* userSentiment= */ 0,
+                /* hidden= */ false,
+                /* lastAudiblyAlertedMs= */ 0L,
+                actions,
+                /* smartReplies= */ new ArrayList<>(),
+                /* canBubble= */ false,
+                /* visuallyInterruptive= */ false,
+                /* isConversation= */ false,
+                /* shortcutInfo= */ null,
+                /* isBubble= */ false,
+                /* proposedImportance= */ 0,
+                /* sensitiveContent= */ false,
+                /* summarization = */ null,
+                /* highestPriorityMatchingRule= */ 0
+        );
+        NotificationListenerService.RankingMap rankingMap =
+                new NotificationListenerService.RankingMap(
+                        new NotificationListenerService.Ranking[]{ranking});
+
+        mManager.onNotificationRankingUpdate(rankingMap);
+
+        assertThat(headsUpEntry.getRanking()).isNull();
     }
 }

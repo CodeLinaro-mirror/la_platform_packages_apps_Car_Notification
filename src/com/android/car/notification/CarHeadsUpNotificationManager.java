@@ -55,6 +55,7 @@ import androidx.annotation.VisibleForTesting;
 import com.android.car.notification.headsup.CarHeadsUpNotificationContainer;
 import com.android.car.notification.headsup.animationhelper.HeadsUpNotificationAnimationHelper;
 import com.android.car.notification.template.MessageNotificationViewHolder;
+import com.android.systemui.car.Flags;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -456,6 +457,9 @@ public class CarHeadsUpNotificationManager
         if (!isActiveHun(alertEntry)) {
             HeadsUpEntry newActiveHeadsUpNotification = new HeadsUpEntry(
                     alertEntry.getStatusBarNotification());
+            if (Flags.magicCue()) {
+                newActiveHeadsUpNotification.setRanking(alertEntry.getRanking());
+            }
             handleHeadsUpNotificationStateChanged(alertEntry, HeadsUpState.SHOWN);
             addActiveHeadsUpNotification(newActiveHeadsUpNotification);
             newActiveHeadsUpNotification.mIsAlertAgain = alertAgain(
@@ -919,5 +923,26 @@ public class CarHeadsUpNotificationManager
     @VisibleForTesting
     List<AlertEntry> getPendingCalls() {
         return mPendingCalls;
+    }
+
+    /**
+     * Updates the ranking map of the active heads up notifications.
+     */
+    public void onNotificationRankingUpdate(RankingMap rankingMap) {
+        if (!Flags.magicCue() || rankingMap == null
+                || mActiveHeadsUpNotifications.isEmpty()) {
+            return;
+        }
+
+        // Iterate through active HUNs and update their cached Ranking objects in place.
+        for (HeadsUpEntry entry : mActiveHeadsUpNotifications.values()) {
+            Ranking ranking = entry.getRanking();
+            if (ranking == null) {
+                ranking = new Ranking();
+            }
+            if (rankingMap.getRanking(entry.getKey(), ranking)) {
+                entry.setRanking(ranking);
+            }
+        }
     }
 }
