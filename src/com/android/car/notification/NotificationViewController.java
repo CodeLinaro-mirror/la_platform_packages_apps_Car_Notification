@@ -150,7 +150,13 @@ public class NotificationViewController {
         public void handleMessage(Message message) {
             if (mIsVisible) {
                 if (message.what == CarNotificationListener.NOTIFY_RANKING_UPDATED) {
-                    // Do not update notifications if ranking is updated while panel is visible.
+                    if (!(message.obj instanceof AlertEntry)) {
+                        return;
+                    }
+                    // Unconditionally process ranking updates in-place to ensure suggestion
+                    // removals or ranking changes refresh active cards without list jumping.
+                    AlertEntry entry = (AlertEntry) message.obj;
+                    mCarNotificationView.updateNotificationContent(entry);
                     return;
                 }
 

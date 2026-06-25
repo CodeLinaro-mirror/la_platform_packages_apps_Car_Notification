@@ -22,7 +22,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.testng.Assert.assertThrows;
 
@@ -35,6 +37,7 @@ import android.os.UserHandle;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.platform.test.flag.junit.CheckFlagsRule;
 import android.platform.test.flag.junit.DeviceFlagsValueProvider;
+import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.testing.TestableContext;
 import android.testing.TestableResources;
@@ -1016,5 +1019,110 @@ public class CarNotificationViewAdapterTest {
         mCarNotificationViewAdapter = new CarNotificationViewAdapter(mContext, isGroup,
                 /* notificationItemController= */ null);
         mCarNotificationViewAdapter.setClickHandlerFactory(mClickHandlerFactoryMock);
+    }
+
+    @Test
+    public void updateNotificationContent_matchedNotification_updatesRankingAndNotifiesAdapter() {
+        mCarNotificationViewAdapter = new CarNotificationViewAdapter(mContext,
+                /* isGroupNotificationAdapter= */ false,
+                /* notificationItemController= */ null);
+        mCarNotificationViewAdapter.setNotifications(
+                mNotificationGroupList1, /* setRecyclerViewListHeadersAndFooters= */ false);
+
+        RecyclerView.AdapterDataObserver observer = mock(RecyclerView.AdapterDataObserver.class);
+        mCarNotificationViewAdapter.registerAdapterDataObserver(observer);
+
+        NotificationListenerService.Ranking ranking =
+                mock(NotificationListenerService.Ranking.class);
+        List<Notification.Action> smartActions = new ArrayList<>();
+        smartActions.add(mock(Notification.Action.class));
+        when(ranking.getSmartActions()).thenReturn(smartActions);
+
+        AlertEntry updatedEntry = new AlertEntry(mNotification1.getStatusBarNotification());
+        updatedEntry.setRanking(ranking);
+
+        mCarNotificationViewAdapter.updateNotificationContent(updatedEntry);
+
+        assertThat(mNotification1.getRanking()).isEqualTo(ranking);
+        assertThat(mNotification1.getRanking().getSmartActions()).hasSize(1);
+        verify(observer).onItemRangeChanged(eq(0), eq(1), isNull());
+    }
+
+    @Test
+    public void updateNotificationContent_matchedGroupChild_updatesRankingAndNotifies() {
+        mCarNotificationViewAdapter = new CarNotificationViewAdapter(mContext,
+                /* isGroupNotificationAdapter= */ false,
+                /* notificationItemController= */ null);
+
+        NotificationGroup group = new NotificationGroup();
+        group.setGroupSummaryNotification(mNotification1);
+        group.addNotification(mNotification1);
+
+        Notification notification2 = new Notification.Builder(mContext, CHANNEL_ID)
+                .setContentTitle(CONTENT_TITLE)
+                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .build();
+        AlertEntry childNotification2 = new AlertEntry(
+                new StatusBarNotification(PKG_1, OP_PKG, ID + 1, TAG, UID, INITIAL_PID,
+                        notification2, USER_HANDLE, OVERRIDE_GROUP_KEY, POST_TIME));
+        group.addNotification(childNotification2);
+
+        List<NotificationGroup> notifications = new ArrayList<>();
+        notifications.add(group);
+        mCarNotificationViewAdapter.setNotifications(
+                notifications, /* setRecyclerViewListHeadersAndFooters= */ false);
+
+        RecyclerView.AdapterDataObserver observer = mock(RecyclerView.AdapterDataObserver.class);
+        mCarNotificationViewAdapter.registerAdapterDataObserver(observer);
+
+        NotificationListenerService.Ranking ranking =
+                mock(NotificationListenerService.Ranking.class);
+        List<Notification.Action> smartActions = new ArrayList<>();
+        smartActions.add(mock(Notification.Action.class));
+        when(ranking.getSmartActions()).thenReturn(smartActions);
+
+        AlertEntry updatedEntry = new AlertEntry(
+                childNotification2.getStatusBarNotification());
+        updatedEntry.setRanking(ranking);
+
+        mCarNotificationViewAdapter.updateNotificationContent(updatedEntry);
+
+        assertThat(childNotification2.getRanking()).isEqualTo(ranking);
+        assertThat(childNotification2.getRanking().getSmartActions()).hasSize(1);
+        verify(observer).onItemRangeChanged(eq(0), eq(1), isNull());
+    }
+
+    @Test
+    public void updateNotificationContent_matchedGroupSummary_updatesRankingAndNotifies() {
+        mCarNotificationViewAdapter = new CarNotificationViewAdapter(mContext,
+                /* isGroupNotificationAdapter= */ false,
+                /* notificationItemController= */ null);
+
+        NotificationGroup group = new NotificationGroup();
+        group.setGroupSummaryNotification(mNotification1);
+        group.addNotification(mNotification1);
+
+        List<NotificationGroup> notifications = new ArrayList<>();
+        notifications.add(group);
+        mCarNotificationViewAdapter.setNotifications(
+                notifications, /* setRecyclerViewListHeadersAndFooters= */ false);
+
+        RecyclerView.AdapterDataObserver observer = mock(RecyclerView.AdapterDataObserver.class);
+        mCarNotificationViewAdapter.registerAdapterDataObserver(observer);
+
+        NotificationListenerService.Ranking ranking =
+                mock(NotificationListenerService.Ranking.class);
+        List<Notification.Action> smartActions = new ArrayList<>();
+        smartActions.add(mock(Notification.Action.class));
+        when(ranking.getSmartActions()).thenReturn(smartActions);
+
+        AlertEntry updatedEntry = new AlertEntry(mNotification1.getStatusBarNotification());
+        updatedEntry.setRanking(ranking);
+
+        mCarNotificationViewAdapter.updateNotificationContent(updatedEntry);
+
+        assertThat(mNotification1.getRanking()).isEqualTo(ranking);
+        assertThat(mNotification1.getRanking().getSmartActions()).hasSize(1);
+        verify(observer).onItemRangeChanged(eq(0), eq(1), isNull());
     }
 }
