@@ -475,4 +475,139 @@ public class NotificationClickHandlerFactory {
         }
         return null;
     }
+
+    /**
+     * Returns the index of the action in {@link Notification#actions} that contains the
+     * {@link Notification.Action#SEMANTIC_ACTION_REPLY} semantic action, or -1 if not found.
+     */
+    private int getReplyActionIndex(Notification notification) {
+        if (notification.actions == null) {
+            return -1;
+        }
+        for (int i = 0; i < notification.actions.length; i++) {
+            Notification.Action action = notification.actions[i];
+            if (action.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_REPLY) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the index of the action in {@link Ranking#getSmartActions()} or
+     * {@link Notification#actions}, or -1 if not found.
+     */
+    private int getSmartActionIndex(AlertEntry alertEntry, Notification.Action action) {
+        if (alertEntry.getRanking() != null
+                && alertEntry.getRanking().getSmartActions() != null) {
+            int index = alertEntry.getRanking().getSmartActions().indexOf(action);
+            if (index != -1) {
+                return index;
+            }
+        }
+        Notification notification = alertEntry.getNotification();
+        if (notification == null || notification.actions == null) {
+            return -1;
+        }
+        for (int i = 0; i < notification.actions.length; i++) {
+            if (notification.actions[i] == action) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Returns a {@link View.OnClickListener} that sends a smart reply message to the notification.
+     */
+    @Nullable
+    public View.OnClickListener getSmartReplyClickHandler(
+            AlertEntry alertEntry, String replyText) {
+        Notification notification = alertEntry.getNotification();
+        int index = getReplyActionIndex(notification);
+        if (index == -1) {
+            return null;
+        }
+        Notification.Action action = notification.actions[index];
+        if (action == null || action.actionIntent == null) {
+            return null;
+        }
+        return view -> {
+            Context context = view.getContext().getApplicationContext();
+            RemoteInput[] remoteInputs = action.getRemoteInputs();
+            if (remoteInputs == null || remoteInputs.length == 0) {
+                Log.w(TAG, "Cannot send smart reply: no remote inputs found.");
+                return;
+            }
+            RemoteInput remoteInput = remoteInputs[0];
+            Bundle messageDataBundle = new Bundle();
+            messageDataBundle.putCharSequence(remoteInput.getResultKey(), replyText);
+            Intent resultIntent = new Intent();
+            RemoteInput.addResultsToIntent(
+                    new RemoteInput[]{remoteInput}, resultIntent, messageDataBundle);
+            RemoteInput.setResultsSource(resultIntent, RemoteInput.SOURCE_CHOICE);
+
+            int result = sendPendingIntent(action.actionIntent, context, resultIntent);
+            if (result == ActivityManager.START_ABORTED) {
+                handleNotificationClicked(result, alertEntry);
+                return;
+            }
+
+            try {
+                // Magic Cue proactive suggestions are attributed to the assistant
+                mBarService.onNotificationActionClick(
+                        alertEntry.getKey(),
+                        index,
+                        action,
+                        NotificationVisibility.obtain(
+                                alertEntry.getKey(),
+                                /* rank= */ -1,
+                                /* count= */ -1,
+                                /* visible= */ true),
+                        /* generatedByAssistant= */ true);
+            } catch (RemoteException e) {
+                Log.e(TAG, "Failed to send notification action click to BarService", e);
+            }
+
+            handleNotificationClicked(result, alertEntry);
+        };
+    }
+
+    /**
+     * Returns a {@link View.OnClickListener} that triggers a proactive smart action.
+     */
+    @Nullable
+    public View.OnClickListener getSmartActionClickHandler(
+            AlertEntry alertEntry, Notification.Action action) {
+        if (action == null || action.actionIntent == null) {
+            return null;
+        }
+        return view -> {
+            Context context = view.getContext().getApplicationContext();
+            int result = sendPendingIntent(action.actionIntent, context, new Intent());
+            if (result == ActivityManager.START_ABORTED) {
+                handleNotificationClicked(result, alertEntry);
+                return;
+            }
+
+            int index = getSmartActionIndex(alertEntry, action);
+            try {
+                // Magic Cue proactive suggestions are attributed to the assistant
+                mBarService.onNotificationActionClick(
+                        alertEntry.getKey(),
+                        index,
+                        action,
+                        NotificationVisibility.obtain(
+                                alertEntry.getKey(),
+                                /* rank= */ -1,
+                                /* count= */ -1,
+                                /* visible= */ true),
+                        /* generatedByAssistant= */ true);
+            } catch (RemoteException e) {
+                Log.e(TAG, "Failed to send notification action click to BarService", e);
+            }
+
+            handleNotificationClicked(result, alertEntry);
+        };
+    }
 }
