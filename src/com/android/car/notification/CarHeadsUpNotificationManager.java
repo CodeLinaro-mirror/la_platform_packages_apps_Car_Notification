@@ -55,6 +55,7 @@ import androidx.annotation.VisibleForTesting;
 import com.android.car.notification.headsup.CarHeadsUpNotificationContainer;
 import com.android.car.notification.headsup.animationhelper.HeadsUpNotificationAnimationHelper;
 import com.android.car.notification.template.MessageNotificationViewHolder;
+import com.android.systemui.car.Flags;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -456,6 +457,9 @@ public class CarHeadsUpNotificationManager
         if (!isActiveHun(alertEntry)) {
             HeadsUpEntry newActiveHeadsUpNotification = new HeadsUpEntry(
                     alertEntry.getStatusBarNotification());
+            if (Flags.magicCue()) {
+                newActiveHeadsUpNotification.setRanking(alertEntry.getRanking());
+            }
             handleHeadsUpNotificationStateChanged(alertEntry, HeadsUpState.SHOWN);
             addActiveHeadsUpNotification(newActiveHeadsUpNotification);
             newActiveHeadsUpNotification.mIsAlertAgain = alertAgain(
@@ -464,6 +468,7 @@ public class CarHeadsUpNotificationManager
             return newActiveHeadsUpNotification;
         }
         HeadsUpEntry currentActiveHeadsUpNotification = getActiveHeadsUpEntry(alertEntry);
+        currentActiveHeadsUpNotification.updateNotification(alertEntry.getStatusBarNotification());
         currentActiveHeadsUpNotification.mIsNewHeadsUp = false;
         currentActiveHeadsUpNotification.mIsAlertAgain = alertAgain(
                 alertEntry.getNotification());
@@ -525,7 +530,7 @@ public class CarHeadsUpNotificationManager
             ((MessageNotificationViewHolder) currentNotification.getViewHolder()).bindRestricted(
                     alertEntry, /* isInGroup= */ false, /* isHeadsUp= */ true, /* isSeen= */ false);
         } else {
-            currentNotification.getViewHolder().bind(alertEntry, /* isInGroup= */false,
+            currentNotification.getViewHolder().bind(alertEntry, /* isInGroup= */ false,
                     /* isHeadsUp= */ true, /* isSeen= */ false);
         }
 
@@ -744,6 +749,29 @@ public class CarHeadsUpNotificationManager
         // Remove for now as HeadsUp is going away. If this is moving to the notification center,
         // it will be re-posted there via the state change listener.
         updatePromotedNotifications(alertEntry, /* remove= */ true);
+
+        // Rebind the newly revealed topmost HUN
+        rebindTopmostActiveHun();
+    }
+
+    /**
+     * Re-binds the topmost visible heads-up notification card to ensure dynamic suggestion updates
+     * are displayed when active notifications change.
+     */
+    private void rebindTopmostActiveHun() {
+        if (!Flags.magicCue() || mActiveHeadsUpNotifications.isEmpty()) {
+            return;
+        }
+        for (HeadsUpEntry entry : mActiveHeadsUpNotifications.values()) {
+            if (!mHunContainer.isTopmost(entry.getNotificationView())) {
+                continue;
+            }
+            if (DEBUG) {
+                Log.d(TAG, "Rebinding newly revealed topmost HUN key: " + entry.getKey());
+            }
+            rebindHeadsUpEntry(entry);
+            break;
+        }
     }
 
     /**
@@ -882,6 +910,7 @@ public class CarHeadsUpNotificationManager
         mShouldRestrictMessagePreview =
                 (restrictions.getActiveRestrictions()
                         & CarUxRestrictions.UX_RESTRICTIONS_NO_TEXT_MESSAGE) != 0;
+        rebindTopmostActiveHun();
     }
 
     @VisibleForTesting
@@ -919,5 +948,62 @@ public class CarHeadsUpNotificationManager
     @VisibleForTesting
     List<AlertEntry> getPendingCalls() {
         return mPendingCalls;
+    }
+
+    /**
+     * Updates the ranking map of the active heads up notifications and re-binds the topmost
+     * visible card.
+     */
+    public void onNotificationRankingUpdate(RankingMap rankingMap) {
+        if (!Flags.magicCue() || rankingMap == null
+                || mActiveHeadsUpNotifications.isEmpty()) {
+            return;
+        }
+
+        // Iterate through active HUNs and update their cached Ranking objects in place.
+        for (HeadsUpEntry entry : mActiveHeadsUpNotifications.values()) {
+            Ranking ranking = entry.getRanking();
+            if (ranking == null) {
+                ranking = new Ranking();
+            }
+            if (!rankingMap.getRanking(entry.getKey(), ranking)) {
+                continue;
+            }
+            entry.setRanking(ranking);
+            if (!hasMagicCue(ranking)
+                    || !mHunContainer.isTopmost(entry.getNotificationView())) {
+                continue;
+            }
+            rebindHeadsUpEntry(entry);
+        }
+    }
+
+    private boolean hasMagicCue(Ranking ranking) {
+        return ranking != null
+                && ((ranking.getSmartActions() != null
+                        && !ranking.getSmartActions().isEmpty())
+                || (ranking.getSmartReplies() != null
+                        && !ranking.getSmartReplies().isEmpty()));
+    }
+
+    /**
+     * Re-binds the view holder of the given {@link HeadsUpEntry} with its latest payload and
+     * ranking data.
+     */
+    private void rebindHeadsUpEntry(HeadsUpEntry entry) {
+        if (entry.getViewHolder() == null || entry.getNotificationView() == null) {
+            return;
+        }
+        CarNotificationTypeItem notificationTypeItem =
+                NotificationUtils.getNotificationViewType(entry);
+
+        if (mShouldRestrictMessagePreview && notificationTypeItem.getNotificationType()
+                == NotificationViewType.MESSAGE) {
+            ((MessageNotificationViewHolder) entry.getViewHolder()).bindRestricted(
+                    entry, /* isInGroup= */ false, /* isHeadsUp= */ true, /* isSeen= */ false);
+            return;
+        }
+        entry.getViewHolder().bind(entry, /* isInGroup= */ false,
+                /* isHeadsUp= */ true, /* isSeen= */ false);
     }
 }

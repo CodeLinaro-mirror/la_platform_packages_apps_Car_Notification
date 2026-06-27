@@ -17,8 +17,10 @@
 package com.android.car.notification;
 
 import android.app.Notification;
+import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.StatusBarNotification;
 
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 /**
@@ -30,6 +32,7 @@ public class AlertEntry {
     private long mPostTime;
     private StatusBarNotification mStatusBarNotification;
     private NotificationClickHandlerFactory mClickHandlerFactory;
+    private Ranking mRanking;
 
     public AlertEntry(StatusBarNotification statusBarNotification) {
         mStatusBarNotification = statusBarNotification;
@@ -74,6 +77,13 @@ public class AlertEntry {
         return mStatusBarNotification;
     }
 
+    /**
+     * Updates the status bar notification payload.
+     */
+    public void updateNotification(StatusBarNotification statusBarNotification) {
+        mStatusBarNotification = statusBarNotification;
+    }
+
     NotificationClickHandlerFactory getClickHandlerFactory() {
         return mClickHandlerFactory;
     }
@@ -97,6 +107,21 @@ public class AlertEntry {
      */
     public Notification getNotification() {
         return getStatusBarNotification().getNotification();
+    }
+
+    /**
+     * Sets the live AOSP ranking details associated with this notification wrapper.
+     */
+    public void setRanking(Ranking ranking) {
+        mRanking = ranking;
+    }
+
+    /**
+     * Returns the dynamic AOSP ranking details associated with this notification.
+     */
+    @Nullable
+    public Ranking getRanking() {
+        return mRanking;
     }
 
     @Override

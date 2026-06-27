@@ -201,6 +201,16 @@ public class CarHeadsUpNotificationContainer {
         return mShowHunOnBottom;
     }
 
+    /**
+     * Returns whether the given view is currently the topmost child in the HUN content container.
+     */
+    public boolean isTopmost(View view) {
+        if (mHunContent == null || mHunContent.getChildCount() == 0 || view == null) {
+            return false;
+        }
+        return mHunContent.getChildAt(mHunContent.getChildCount() - 1) == view;
+    }
+
     private HunImportance getImportanceForCarNotificationTypeItem(
             CarNotificationTypeItem notificationTypeItem) {
         if (notificationTypeItem == CarNotificationTypeItem.EMERGENCY) {

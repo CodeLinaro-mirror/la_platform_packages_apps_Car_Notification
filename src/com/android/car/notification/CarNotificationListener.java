@@ -15,6 +15,7 @@
  */
 package com.android.car.notification;
 
+import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -27,13 +28,16 @@ import android.os.Message;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.service.notification.NotificationListenerService;
+import android.service.notification.NotificationListenerService.Ranking;
+import android.service.notification.NotificationListenerService.RankingMap;
 import android.service.notification.StatusBarNotification;
+import android.text.TextUtils;
 import android.util.Log;
 
-import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.car.notification.headsup.CarHeadsUpNotificationAppContainer;
+import com.android.systemui.car.Flags;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +46,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -56,8 +61,6 @@ public class CarNotificationListener extends NotificationListenerService impleme
     static final int NOTIFY_NOTIFICATION_POSTED = 1;
     static final int NOTIFY_NOTIFICATION_REMOVED = 2;
     static final int NOTIFY_RANKING_UPDATED = 3;
-    /** Temporary {@link Ranking} object that serves as a reused value holder */
-    final private Ranking mTemporaryRanking = new Ranking();
 
     private Handler mHandler;
     private RankingMap mRankingMap;
@@ -156,6 +159,12 @@ public class CarNotificationListener extends NotificationListenerService impleme
             return;
         }
         AlertEntry alertEntry = new AlertEntry(sbn);
+        if (Flags.magicCue() && rankingMap != null) {
+            Ranking ranking = new Ranking();
+            if (rankingMap.getRanking(alertEntry.getKey(), ranking)) {
+                alertEntry.setRanking(ranking);
+            }
+        }
         onNotificationRankingUpdate(rankingMap);
         notifyNotificationPosted(alertEntry);
     }
@@ -196,29 +205,111 @@ public class CarNotificationListener extends NotificationListenerService impleme
 
     @Override
     public void onNotificationRankingUpdate(RankingMap rankingMap) {
+        if (rankingMap == null) {
+            return;
+        }
         mRankingMap = rankingMap;
+
+        Ranking temporaryRanking = new Ranking();
         boolean overrideGroupKeyUpdated = false;
+
+        // Iterate through active notifications to update override group keys and smart suggestions.
         for (AlertEntry alertEntry : mActiveNotifications.values()) {
-            if (updateOverrideGroupKey(alertEntry)) {
+            if (!rankingMap.getRanking(alertEntry.getKey(), temporaryRanking)) {
+                if (DEBUG) {
+                    Log.d(TAG, "Ranking not found for: " + alertEntry);
+                }
+                continue;
+            }
+
+            if (updateOverrideGroupKey(alertEntry, temporaryRanking)) {
                 overrideGroupKeyUpdated = true;
             }
+
+            if (!Flags.magicCue()) {
+                continue;
+            }
+
+            // Check whether smart actions or smart replies changed during this ranking update.
+            Ranking ranking = alertEntry.getRanking();
+            boolean suggestionsChanged =
+                    hasSmartSuggestionsChanged(ranking, temporaryRanking);
+            if (ranking == null) {
+                ranking = new Ranking();
+                alertEntry.setRanking(ranking);
+            }
+
+            // Update the existing ranking object in place to avoid frequent allocations.
+            rankingMap.getRanking(alertEntry.getKey(), ranking);
+            if (suggestionsChanged) {
+                sendNotificationEventToHandler(alertEntry, NOTIFY_RANKING_UPDATED);
+            }
         }
+
+        // Forward ranking updates to the Heads-Up Notification manager if active.
+        if (Flags.magicCue() && mHeadsUpManager != null) {
+            mHeadsUpManager.onNotificationRankingUpdate(rankingMap);
+        }
+
         if (overrideGroupKeyUpdated) {
             sendNotificationEventToHandler(/* alertEntry= */ null, NOTIFY_RANKING_UPDATED);
         }
     }
 
-    private boolean updateOverrideGroupKey(AlertEntry alertEntry) {
-        if (!mRankingMap.getRanking(alertEntry.getKey(), mTemporaryRanking)) {
-            if (DEBUG) {
-                Log.d(TAG, "OverrideGroupKey not applied: " + alertEntry);
-            }
-            return false;
+    /**
+     * Compares two {@link Ranking} objects to determine if their smart actions or smart replies
+     * differ.
+     */
+    private boolean hasSmartSuggestionsChanged(Ranking oldRanking, Ranking newRanking) {
+        if (oldRanking == null) {
+            boolean hasActions = newRanking.getSmartActions() != null
+                    && !newRanking.getSmartActions().isEmpty();
+            boolean hasReplies = newRanking.getSmartReplies() != null
+                    && !newRanking.getSmartReplies().isEmpty();
+            return hasActions || hasReplies;
         }
 
+        List<Notification.Action> oldActions = oldRanking.getSmartActions();
+        List<Notification.Action> newActions = newRanking.getSmartActions();
+        int oldActionsSize = (oldActions != null) ? oldActions.size() : 0;
+        int newActionsSize = (newActions != null) ? newActions.size() : 0;
+
+        if (oldActionsSize != newActionsSize) {
+            return true;
+        }
+
+        List<CharSequence> oldReplies = oldRanking.getSmartReplies();
+        List<CharSequence> newReplies = newRanking.getSmartReplies();
+        int oldRepliesSize = (oldReplies != null) ? oldReplies.size() : 0;
+        int newRepliesSize = (newReplies != null) ? newReplies.size() : 0;
+
+        if (oldRepliesSize != newRepliesSize) {
+            return true;
+        }
+
+        if (oldActions != null && newActions != null) {
+            if (IntStream.range(0, oldActions.size()).anyMatch(
+                    i -> !TextUtils.equals(oldActions.get(i).title, newActions.get(i).title)
+                            || !Objects.equals(oldActions.get(i).actionIntent,
+                                    newActions.get(i).actionIntent))) {
+                return true;
+            }
+        }
+
+        if (oldReplies != null && newReplies != null) {
+            if (IntStream.range(0, oldReplies.size()).anyMatch(
+                    i -> !TextUtils.equals(oldReplies.get(i), newReplies.get(i)))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private boolean updateOverrideGroupKey(AlertEntry alertEntry, Ranking ranking) {
         String oldOverrideGroupKey =
                 alertEntry.getStatusBarNotification().getOverrideGroupKey();
-        String newOverrideGroupKey = getOverrideGroupKey(alertEntry.getKey());
+        String newOverrideGroupKey = ranking.getOverrideGroupKey();
         if (Objects.equals(oldOverrideGroupKey, newOverrideGroupKey)) {
             return false;
         }
@@ -226,16 +317,18 @@ public class CarNotificationListener extends NotificationListenerService impleme
         return true;
     }
 
-    /**
-     * Get the override group key of a {@link AlertEntry} given its key.
-     */
-    @Nullable
-    private String getOverrideGroupKey(String key) {
-        if (mRankingMap != null) {
-            mRankingMap.getRanking(key, mTemporaryRanking);
-            return mTemporaryRanking.getOverrideGroupKey();
+    private boolean updateOverrideGroupKey(AlertEntry alertEntry) {
+        if (mRankingMap == null) {
+            return false;
         }
-        return null;
+        Ranking ranking = new Ranking();
+        if (!mRankingMap.getRanking(alertEntry.getKey(), ranking)) {
+            if (DEBUG) {
+                Log.d(TAG, "OverrideGroupKey not applied: " + alertEntry);
+            }
+            return false;
+        }
+        return updateOverrideGroupKey(alertEntry, ranking);
     }
 
     /**
