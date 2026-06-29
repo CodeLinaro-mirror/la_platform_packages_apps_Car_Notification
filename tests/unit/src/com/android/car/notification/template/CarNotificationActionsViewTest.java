@@ -48,14 +48,18 @@ import com.android.car.assist.client.CarAssistUtils;
 import com.android.car.notification.AlertEntry;
 import com.android.car.notification.NotificationClickHandlerFactory;
 import com.android.car.notification.NotificationDataManager;
+import com.android.car.notification.NotificationUtils;
 import com.android.car.notification.R;
 import com.android.car.notification.utils.MockMessageNotificationBuilder;
+import com.android.dx.mockito.inline.extended.ExtendedMockito;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.MockitoSession;
+import org.mockito.quality.Strictness;
 
 import java.util.List;
 
@@ -82,6 +86,7 @@ public class CarNotificationActionsViewTest {
     private Context mContext;
     private AlertEntry mMessageCategoryAlertEntry;
     private Icon mIcon;
+    private MockitoSession mSession;
     @Mock
     private StatusBarNotification mStatusBarNotification;
     @Mock
@@ -97,7 +102,10 @@ public class CarNotificationActionsViewTest {
 
     @Before
     public void setup() {
-        MockitoAnnotations.initMocks(this);
+        mSession = ExtendedMockito.mockitoSession()
+                .mockStatic(NotificationUtils.class)
+                .strictness(Strictness.LENIENT)
+                .startMocking();
 
         mContext = ApplicationProvider.getApplicationContext();
         mIcon = spy(Icon.createWithResource(mContext, R.drawable.icon));
@@ -140,6 +148,13 @@ public class CarNotificationActionsViewTest {
         when(mCarAssistUtils.isFallbackAssistantEnabled()).thenReturn(false);
     }
 
+    @After
+    public void tearDown() {
+        if (mSession != null) {
+            mSession.finishMocking();
+            mSession = null;
+        }
+    }
 
     @Test
     public void onBind_hasActions_updatesDismissButtonLayoutParams() {
@@ -260,12 +275,15 @@ public class CarNotificationActionsViewTest {
 
     @Test
     public void onBind_actionExists_isCarCompatibleMessage_playButtonIsVisible() {
+        ExtendedMockito.doReturn(false)
+                .when(() -> NotificationUtils.isVisibleBackgroundUser(any()));
+
         finishInflateWithIsCall(/* isCall= */ false);
 
         mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
                 mMessageCategoryAlertEntry);
-        CarNotificationActionButton playButton = mCarNotificationActionsView.getActionButtons().get(
-                CarNotificationActionsView.FIRST_MESSAGE_ACTION_BUTTON_INDEX);
+        CarNotificationActionButton playButton = mCarNotificationActionsView.getActionButtons()
+                .get(CarNotificationActionsView.FIRST_MESSAGE_ACTION_BUTTON_INDEX);
 
         assertThat(playButton.getVisibility()).isEqualTo(View.VISIBLE);
     }
@@ -342,7 +360,39 @@ public class CarNotificationActionsViewTest {
     }
 
     @Test
+    public void onBind_message_visibleBackgroundUser_buttonsHidden() {
+        ExtendedMockito.doReturn(true)
+                .when(() -> NotificationUtils.isVisibleBackgroundUser(any()));
+
+        finishInflateWithIsCall(/* isCall= */ false);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
+                mMessageCategoryAlertEntry);
+
+        CarNotificationActionButton playButton = mCarNotificationActionsView.getActionButtons()
+                .get(CarNotificationActionsView.FIRST_MESSAGE_ACTION_BUTTON_INDEX);
+        CarNotificationActionButton replyButton = mCarNotificationActionsView.getActionButtons()
+                .get(CarNotificationActionsView.SECOND_MESSAGE_ACTION_BUTTON_INDEX);
+        CarNotificationActionButton muteButton = mCarNotificationActionsView.getActionButtons()
+                .get(CarNotificationActionsView.THIRD_MESSAGE_ACTION_BUTTON_INDEX);
+
+        // Play button (index 0) should be hidden
+        assertThat(playButton.getVisibility()).isNotEqualTo(View.VISIBLE);
+
+        // Reply button (index 1) is reused for Mute, so it should be visible but show Mute text
+        assertThat(replyButton.getVisibility()).isEqualTo(View.VISIBLE);
+        assertThat(replyButton.getText())
+                .isEqualTo(mContext.getString(R.string.action_mute_short));
+
+        // Third button (index 2) should be hidden
+        assertThat(muteButton.getVisibility()).isNotEqualTo(View.VISIBLE);
+    }
+
+    @Test
     public void onBind_actionExists_isCarCompatibleMessage_replyButtonIsVisible() {
+        ExtendedMockito.doReturn(false)
+                .when(() -> NotificationUtils.isVisibleBackgroundUser(any()));
+
         finishInflateWithIsCall(/* isCall= */ false);
 
         mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
