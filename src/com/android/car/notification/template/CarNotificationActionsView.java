@@ -100,7 +100,6 @@ public class CarNotificationActionsView extends LinearLayout implements
     private NotificationDataManager mNotificationDataManager;
     private NotificationClickHandlerFactory mNotificationClickHandlerFactory;
     private AlertEntry mAlertEntry;
-    private boolean mIsCategoryCall;
     private boolean mIsInCall;
 
     public CarNotificationActionsView(Context context) {
@@ -169,9 +168,6 @@ public class CarNotificationActionsView extends LinearLayout implements
         if (attrs != null) {
             TypedArray attributes =
                     mContext.obtainStyledAttributes(attrs, R.styleable.CarNotificationActionsView);
-            mIsCategoryCall =
-                    attributes.getBoolean(R.styleable.CarNotificationActionsView_categoryCall,
-                            /* defaultValue= */ false);
             attributes.recycle();
         }
 
@@ -373,11 +369,6 @@ public class CarNotificationActionsView extends LinearLayout implements
     @VisibleForTesting
     List<CarNotificationActionButton> getActionButtons() {
         return mActionButtons;
-    }
-
-    @VisibleForTesting
-    void setCategoryIsCall(boolean isCall) {
-        mIsCategoryCall = isCall;
     }
 
     /**
