@@ -40,6 +40,7 @@ import com.android.car.assist.client.CarAssistUtils;
 import com.android.car.notification.AlertEntry;
 import com.android.car.notification.NotificationClickHandlerFactory;
 import com.android.car.notification.NotificationDataManager;
+import com.android.car.notification.NotificationUtils;
 import com.android.car.notification.PreprocessingManager;
 import com.android.car.notification.R;
 
@@ -235,10 +236,13 @@ public class CarNotificationActionsView extends LinearLayout implements
 
         if (CarAssistUtils.isCarCompatibleMessagingNotification(
                 alertEntry.getStatusBarNotification())) {
-            boolean canPlayMessage = mEnablePlay && mCarAssistUtils.hasActiveAssistant()
-                    || mCarAssistUtils.isFallbackAssistantEnabled();
+            boolean isVisibleBackgroundUser =
+                    NotificationUtils.isVisibleBackgroundUser(mContext);
+            boolean canPlayMessage = (mEnablePlay && (mCarAssistUtils.hasActiveAssistant()
+                    || mCarAssistUtils.isFallbackAssistantEnabled())) && !isVisibleBackgroundUser;
             boolean canReplyMessage = mEnableDirectReply && mCarAssistUtils.hasActiveAssistant()
-                    && clickHandlerFactory.getReplyAction(alertEntry.getNotification()) != null;
+                    && clickHandlerFactory.getReplyAction(alertEntry.getNotification()) != null
+                    && !isVisibleBackgroundUser;
             if (canPlayMessage) {
                 createPlayButton(clickHandlerFactory, alertEntry);
             }

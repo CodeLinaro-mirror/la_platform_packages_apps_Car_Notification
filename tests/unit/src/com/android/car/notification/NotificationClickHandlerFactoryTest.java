@@ -50,6 +50,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.android.car.assist.client.CarAssistUtils;
 import com.android.car.notification.template.CarNotificationActionButton;
 import com.android.car.notification.utils.MockMessageNotificationBuilder;
+import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.internal.statusbar.NotificationVisibility;
 
@@ -58,7 +59,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.MockitoSession;
+import org.mockito.quality.Strictness;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -85,6 +87,7 @@ public class NotificationClickHandlerFactoryTest {
     private AlertEntry mAlertEntryMessageWithMuteAction;
     private PendingIntent mReplyActionPendingIntent;
     private PendingIntent mMuteActionPendingIntent;
+    private MockitoSession mSession;
 
     @Mock
     private IStatusBarService mBarService;
@@ -113,7 +116,10 @@ public class NotificationClickHandlerFactoryTest {
 
     @Before
     public void setUp() {
-        MockitoAnnotations.initMocks(this);
+        mSession = ExtendedMockito.mockitoSession()
+                .mockStatic(NotificationUtils.class)
+                .strictness(Strictness.LENIENT)
+                .startMocking();
         mContext = ApplicationProvider.getApplicationContext();
         mNotificationClickHandlerFactory = new NotificationClickHandlerFactory(mBarService);
         Notification notification1 = new Notification();
@@ -170,6 +176,10 @@ public class NotificationClickHandlerFactoryTest {
     @After
     public void tearDown() {
         NotificationDataManager.refreshInstance();
+        if (mSession != null) {
+            mSession.finishMocking();
+            mSession = null;
+        }
     }
 
     @Test
@@ -320,10 +330,46 @@ public class NotificationClickHandlerFactoryTest {
 
     @Test
     public void onClickPlayClickHandler_isCarCompatibleMessage_requestsAssistantVoiceAction() {
+        ExtendedMockito.doReturn(false)
+                .when(() -> NotificationUtils.isVisibleBackgroundUser(any()));
+
         mNotificationClickHandlerFactory.getPlayClickHandler(mAlertEntryMessageHeadsUp).onClick(
                 mView);
 
         verify(mCarAssistUtils).requestAssistantVoiceAction(any(), any(), any());
+    }
+
+    @Test
+    public void onClickReplyClickHandler_isCarCompatibleMessage_requestsAssistantVoiceAction() {
+        ExtendedMockito.doReturn(false)
+                .when(() -> NotificationUtils.isVisibleBackgroundUser(any()));
+
+        mNotificationClickHandlerFactory.getReplyClickHandler(mAlertEntryMessageHeadsUp)
+                .onClick(mView);
+
+        verify(mCarAssistUtils).requestAssistantVoiceAction(any(), any(), any());
+    }
+
+    @Test
+    public void onClickPlay_visibleBackgroundUser_noAssistantAction() {
+        ExtendedMockito.doReturn(true)
+                .when(() -> NotificationUtils.isVisibleBackgroundUser(any()));
+
+        mNotificationClickHandlerFactory.getPlayClickHandler(mAlertEntryMessageHeadsUp)
+                .onClick(mView);
+
+        verify(mCarAssistUtils, never()).requestAssistantVoiceAction(any(), any(), any());
+    }
+
+    @Test
+    public void onClickReply_visibleBackgroundUser_noAssistantAction() {
+        ExtendedMockito.doReturn(true)
+                .when(() -> NotificationUtils.isVisibleBackgroundUser(any()));
+
+        mNotificationClickHandlerFactory.getReplyClickHandler(mAlertEntryMessageHeadsUp)
+                .onClick(mView);
+
+        verify(mCarAssistUtils, never()).requestAssistantVoiceAction(any(), any(), any());
     }
 
     @Test
