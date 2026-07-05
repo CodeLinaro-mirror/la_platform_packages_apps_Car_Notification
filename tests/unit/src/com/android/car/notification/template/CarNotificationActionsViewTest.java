@@ -33,13 +33,16 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Icon;
 import android.os.Handler;
 import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -681,6 +684,55 @@ public class CarNotificationActionsViewTest {
 
         verify(mIcon).loadDrawableAsync(eq(mMockContext),
                 nullable(Icon.OnDrawableLoadedListener.class), nullable(Handler.class));
+    }
+
+    @Test
+    public void reset_clearsMagicCueVisibilityAndListeners() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        View magicCueContainer = mCarNotificationActionsView.findViewById(
+                R.id.magic_cue_buttons_container);
+        View promptPill = mCarNotificationActionsView.findViewById(R.id.magic_cue_prompt_pill);
+        View detailPill = mCarNotificationActionsView.findViewById(R.id.magic_cue_detail_pill);
+
+        TextView promptText = promptPill.findViewById(
+                R.id.magic_cue_prompt_text);
+        ImageView detailIcon = detailPill.findViewById(
+                R.id.magic_cue_detail_icon);
+        TextView detailTitle = detailPill.findViewById(
+                R.id.magic_cue_detail_title);
+        TextView detailSubtitle = detailPill.findViewById(
+                R.id.magic_cue_detail_subtitle);
+        TextView detailSource = detailPill.findViewById(
+                R.id.magic_cue_detail_source);
+
+        magicCueContainer.setVisibility(View.VISIBLE);
+        promptPill.setVisibility(View.VISIBLE);
+        promptPill.setOnClickListener(CLICK_LISTENER);
+        detailPill.setVisibility(View.VISIBLE);
+        detailPill.setOnClickListener(CLICK_LISTENER);
+
+        promptText.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                new ColorDrawable(0), null, null, null);
+        promptText.setText("Prompt");
+        detailIcon.setImageDrawable(new ColorDrawable(0));
+        detailTitle.setText("Title");
+        detailSubtitle.setText("Subtitle");
+        detailSource.setText("Source");
+
+        mCarNotificationActionsView.reset();
+
+        assertThat(magicCueContainer.getVisibility()).isEqualTo(View.GONE);
+        assertThat(promptPill.getVisibility()).isEqualTo(View.GONE);
+        assertThat(promptPill.hasOnClickListeners()).isFalse();
+        assertThat(detailPill.getVisibility()).isEqualTo(View.GONE);
+        assertThat(detailPill.hasOnClickListeners()).isFalse();
+
+        assertThat(promptText.getCompoundDrawablesRelative()[0]).isNull();
+        assertThat(promptText.getText().toString()).isEmpty();
+        assertThat(detailIcon.getDrawable()).isNull();
+        assertThat(detailTitle.getText().toString()).isEmpty();
+        assertThat(detailSubtitle.getText().toString()).isEmpty();
+        assertThat(detailSource.getText().toString()).isEmpty();
     }
 
     private void finishInflateWithIsCall(boolean isCall) {
