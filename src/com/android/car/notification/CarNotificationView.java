@@ -202,6 +202,13 @@ public class CarNotificationView extends ConstraintLayout
     }
 
     /**
+     * Updates the content of a specific notification card in-place when ranking suggestion changes.
+     */
+    public void updateNotificationContent(AlertEntry alertEntry) {
+        mAdapter.updateNotificationContent(alertEntry);
+    }
+
+    /**
      * Removes notification from group list and updates views.
      */
     public void removeNotification(AlertEntry alertEntry) {
