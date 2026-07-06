@@ -120,4 +120,10 @@
     <dimen name="notification_header_text_padding_bottom">@*android:dimen/car_padding_2</dimen>
     <dimen name="notification_header_text_margin">@*android:dimen/car_padding_3</dimen>
 
+    <!-- Magic Cue Proactive Suggestions -->
+    <dimen name="magic_cue_container_padding_top">@*android:dimen/car_padding_1</dimen>
+    <dimen name="magic_cue_detail_icon_size">@*android:dimen/car_secondary_icon_size</dimen>
+    <dimen name="magic_cue_detail_text_margin_start">@*android:dimen/car_padding_2</dimen>
+    <dimen name="magic_cue_detail_subtitle_margin_top">2dp</dimen>
+
 </resources>

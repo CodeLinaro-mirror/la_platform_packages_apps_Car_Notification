@@ -49,6 +49,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -483,6 +484,46 @@ public class CarNotificationViewAdapter extends ContentLimitingAdapter<RecyclerV
         }
         updateUnderlyingDataChanged(getUnrestrictedItemCount(), /* newAnchorIndex= */ 0);
         diffResult.dispatchUpdatesTo(this);
+    }
+
+    /**
+     * In-place update for suggestions changes. Maps the entry to its adapter position
+     * and triggers notifyItemChanged to re-bind its views.
+     */
+    public void updateNotificationContent(AlertEntry alertEntry) {
+        if (alertEntry == null) return;
+        for (int i = 0; i < mNotifications.size(); i++) {
+            NotificationGroup group = mNotifications.get(i);
+
+            // Check standalone single notifications before checking child lists to avoid
+            // unnecessary iteration over group children.
+            if (updateRankingAndNotifyIfMatches(group.getSingleNotification(), alertEntry, i)) {
+                return;
+            }
+
+            if (updateRankingAndNotifyIfMatches(
+                    group.getGroupSummaryNotification(), alertEntry, i)) {
+                return;
+            }
+
+            for (AlertEntry child : group.getChildNotifications()) {
+                if (updateRankingAndNotifyIfMatches(child, alertEntry, i)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private boolean updateRankingAndNotifyIfMatches(
+            AlertEntry entry, AlertEntry targetEntry, int index) {
+        if (entry != null && Objects.equals(entry.getKey(), targetEntry.getKey())) {
+            entry.setRanking(targetEntry.getRanking());
+            if (index < getItemCount()) {
+                notifyItemChanged(index);
+            }
+            return true;
+        }
+        return false;
     }
 
     private void setSeenAndUnseenNotifications(List<NotificationGroup> unseenNotifications,

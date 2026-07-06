@@ -29,7 +29,9 @@ import android.util.AttributeSet;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
@@ -104,6 +106,15 @@ public class CarNotificationActionsView extends LinearLayout implements
     private boolean mIsCategoryCall;
     private boolean mIsInCall;
 
+    private View mMagicCueContainer;
+    private View mPromptPill;
+    private View mDetailPill;
+    private TextView mPromptText;
+    private ImageView mDetailIcon;
+    private TextView mDetailTitle;
+    private TextView mDetailSubtitle;
+    private TextView mDetailSource;
+
     public CarNotificationActionsView(Context context) {
         this(context, /* attrs= */ null);
     }
@@ -125,6 +136,7 @@ public class CarNotificationActionsView extends LinearLayout implements
     CarNotificationActionsView(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes, @NonNull CarAssistUtils carAssistUtils) {
         super(context, attrs, defStyleAttr, defStyleRes);
+        setOrientation(VERTICAL);
 
         mContext = context;
         mCarAssistUtils = carAssistUtils;
@@ -186,7 +198,9 @@ public class CarNotificationActionsView extends LinearLayout implements
     public void updateVisibility() {
         View dismissButton = findViewById(R.id.dismiss_button);
         boolean hasDismiss = dismissButton != null && dismissButton.getVisibility() == View.VISIBLE;
-        setVisibility((hasActions() || hasDismiss) ? View.VISIBLE : View.GONE);
+        boolean hasMagicCue = mMagicCueContainer != null
+                && mMagicCueContainer.getVisibility() == View.VISIBLE;
+        setVisibility((hasActions() || hasDismiss || hasMagicCue) ? View.VISIBLE : View.GONE);
     }
 
     private void updateLayoutParams() {
@@ -364,6 +378,36 @@ public class CarNotificationActionsView extends LinearLayout implements
             button.setText(null);
             button.setOnClickListener(null);
         }
+        if (mMagicCueContainer != null) {
+            mMagicCueContainer.setVisibility(View.GONE);
+        }
+        if (mPromptPill != null) {
+            mPromptPill.setVisibility(View.GONE);
+            mPromptPill.setOnClickListener(null);
+        }
+        if (mDetailPill != null) {
+            mDetailPill.setVisibility(View.GONE);
+            mDetailPill.setOnClickListener(null);
+        }
+        if (mPromptText != null) {
+            mPromptText.setText(null);
+            // Clear the dynamic compound drawable set during runtime binding.
+            mPromptText.setCompoundDrawablesRelative(
+                    /* start= */ null, /* top= */ null, /* end= */ null, /* bottom= */ null);
+        }
+        if (mDetailIcon != null) {
+            mDetailIcon.setImageDrawable(null);
+            mDetailIcon.setVisibility(View.GONE);
+        }
+        if (mDetailTitle != null) {
+            mDetailTitle.setText(null);
+        }
+        if (mDetailSubtitle != null) {
+            mDetailSubtitle.setText(null);
+        }
+        if (mDetailSource != null) {
+            mDetailSource.setText(null);
+        }
     }
 
     @Override
@@ -372,6 +416,19 @@ public class CarNotificationActionsView extends LinearLayout implements
         mActionButtons.add(findViewById(R.id.action_1));
         mActionButtons.add(findViewById(R.id.action_2));
         mActionButtons.add(findViewById(R.id.action_3));
+
+        mMagicCueContainer = findViewById(R.id.magic_cue_buttons_container);
+        mPromptPill = findViewById(R.id.magic_cue_prompt_pill);
+        mDetailPill = findViewById(R.id.magic_cue_detail_pill);
+        if (mPromptPill != null) {
+            mPromptText = mPromptPill.findViewById(R.id.magic_cue_prompt_text);
+        }
+        if (mDetailPill != null) {
+            mDetailIcon = mDetailPill.findViewById(R.id.magic_cue_detail_icon);
+            mDetailTitle = mDetailPill.findViewById(R.id.magic_cue_detail_title);
+            mDetailSubtitle = mDetailPill.findViewById(R.id.magic_cue_detail_subtitle);
+            mDetailSource = mDetailPill.findViewById(R.id.magic_cue_detail_source);
+        }
     }
 
     @VisibleForTesting
