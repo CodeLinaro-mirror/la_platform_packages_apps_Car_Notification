@@ -23,7 +23,7 @@
     </style>
 
     <style name="NotificationCenterHeaderText">
-        <item name="android:textAppearance">?oemTextAppearanceDisplayLarge</item>
+        <item name="android:textAppearance">?oemTextAppearanceDisplayMedium</item>
         <item name="android:layout_marginStart">@dimen/notification_card_margin_horizontal</item>
         <item name="android:paddingBottom">@dimen/notification_header_text_padding_bottom</item>
         <item name="android:paddingTop">@dimen/notification_header_text_padding_top</item>

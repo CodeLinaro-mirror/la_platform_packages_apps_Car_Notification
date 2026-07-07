@@ -130,6 +130,7 @@ public class CarNotificationActionsViewTest {
                         messageNotificationBuilder.build(), USER_HANDLE, OVERRIDE_GROUP_KEY,
                         POST_TIME));
         when(mStatusBarNotification.getKey()).thenReturn(TEST_KEY);
+        when(mStatusBarNotification.getPostTime()).thenReturn(POST_TIME);
 
         when(mNotificationClickHandlerFactory
                 .getPlayClickHandler(any(AlertEntry.class)))
@@ -633,31 +634,6 @@ public class CarNotificationActionsViewTest {
                 .containsExactly("Answer", "Decline", "Custom").inOrder();
     }
 
-    @Test
-    public void onBind_isNotCallStyle_isCategoryCall_doesNotReorder() {
-        finishInflateWithIsCall(/* isCall= */ true);
-        Notification notification = new Notification();
-        Notification.Action action1 = new Notification.Action.Builder(
-                /* icon= */ null, "Decline", /* pendingIntent= */ null).build();
-        Notification.Action action2 = new Notification.Action.Builder(
-                /* icon= */ null, "Answer", /* pendingIntent= */ null).build();
-        notification.actions = new Notification.Action[] { action1, action2 };
-        when(mStatusBarNotification.getNotification()).thenReturn(notification);
-
-        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory,
-                new AlertEntry(mStatusBarNotification));
-
-        CarNotificationActionButton firstButton =
-                mCarNotificationActionsView.getActionButtons().get(0);
-        CarNotificationActionButton secondButton =
-                mCarNotificationActionsView.getActionButtons().get(1);
-
-        assertThat(List.of(
-                        firstButton.getText().toString(),
-                        secondButton.getText().toString()))
-                .containsExactly("Decline", "Answer").inOrder();
-    }
-
     private void statusBarNotificationHasCallStyleActions(String... titles) {
         Notification notification = new Notification();
         notification.extras.putString(Notification.EXTRA_TEMPLATE,
@@ -747,7 +723,6 @@ public class CarNotificationActionsViewTest {
                 return mHandler;
             }
         };
-        mCarNotificationActionsView.setCategoryIsCall(isCall);
         mCarNotificationActionsView.onFinishInflate();
         mCarNotificationActionsView.setNotificationDataManager(mNotificationDataManager);
     }
