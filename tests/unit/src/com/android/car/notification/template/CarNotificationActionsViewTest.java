@@ -22,6 +22,7 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doNothing;
@@ -37,6 +38,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Icon;
 import android.os.Handler;
 import android.os.UserHandle;
+import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.view.ViewGroup;
@@ -106,6 +108,7 @@ public class CarNotificationActionsViewTest {
     @Before
     public void setup() {
         mSession = ExtendedMockito.mockitoSession()
+                .initMocks(this)
                 .mockStatic(NotificationUtils.class)
                 .strictness(Strictness.LENIENT)
                 .startMocking();
@@ -137,6 +140,12 @@ public class CarNotificationActionsViewTest {
                 .thenReturn(CLICK_LISTENER);
         when(mNotificationClickHandlerFactory
                 .getReplyClickHandler(any(AlertEntry.class)))
+                .thenReturn(CLICK_LISTENER);
+        when(mNotificationClickHandlerFactory
+                .getSmartReplyClickHandler(any(AlertEntry.class), anyString()))
+                .thenReturn(CLICK_LISTENER);
+        when(mNotificationClickHandlerFactory
+                .getSmartActionClickHandler(any(AlertEntry.class), any(Notification.Action.class)))
                 .thenReturn(CLICK_LISTENER);
         when(mNotificationClickHandlerFactory
                 .getMuteClickHandler(any(CarNotificationActionButton.class), any(AlertEntry.class),
@@ -709,6 +718,108 @@ public class CarNotificationActionsViewTest {
         assertThat(detailTitle.getText().toString()).isEmpty();
         assertThat(detailSubtitle.getText().toString()).isEmpty();
         assertThat(detailSource.getText().toString()).isEmpty();
+    }
+
+    @Test
+    public void onBind_withSmartAction_showsMagicCueContainerAndPromptPill() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ false);
+        AlertEntry alertEntry = new AlertEntry(mStatusBarNotification);
+        Ranking ranking = org.mockito.Mockito.mock(Ranking.class);
+        String json = "{\"detail_title\":\"Title\",\"detail_subtitle\":\"Sub\"}";
+        android.os.Bundle extras = new android.os.Bundle();
+        extras.putCharSequence("android.extra.CONTENT_DESCRIPTION", json);
+        Notification.Action smartAction = new Notification.Action.Builder(
+                Icon.createWithResource(mContext, R.drawable.icon), "Prompt Text",
+                PendingIntent.getForegroundService(mContext, 0, new Intent(), FLAG_IMMUTABLE))
+                .addExtras(extras).build();
+        when(ranking.getSmartActions()).thenReturn(java.util.List.of(smartAction));
+        alertEntry.setRanking(ranking);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory, alertEntry);
+
+        View magicCueContainer = mCarNotificationActionsView.findViewById(
+                R.id.magic_cue_buttons_container);
+        View promptPill = mCarNotificationActionsView.findViewById(R.id.magic_cue_prompt_pill);
+        View detailPill = mCarNotificationActionsView.findViewById(R.id.magic_cue_detail_pill);
+        TextView promptText = mCarNotificationActionsView.findViewById(R.id.magic_cue_prompt_text);
+
+        assertThat(magicCueContainer.getVisibility()).isEqualTo(View.VISIBLE);
+        assertThat(promptPill.getVisibility()).isEqualTo(View.VISIBLE);
+        assertThat(detailPill.getVisibility()).isEqualTo(View.GONE);
+        assertThat(promptText.getText().toString()).isEqualTo("Prompt Text");
+    }
+
+    @Test
+    public void onBind_withSmartReply_showsMagicCueContainerAndPromptPill() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ false);
+        AlertEntry alertEntry = new AlertEntry(mStatusBarNotification);
+        Ranking ranking = org.mockito.Mockito.mock(Ranking.class);
+        String json = "{\"prompt\":\"Reply Yes\",\"detail_title\":\"Confirm\","
+                + "\"detail_subtitle\":\"Sub\",\"app_label\":\"App\"}";
+        when(ranking.getSmartReplies()).thenReturn(java.util.List.of(json));
+        alertEntry.setRanking(ranking);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory, alertEntry);
+
+        View magicCueContainer = mCarNotificationActionsView.findViewById(
+                R.id.magic_cue_buttons_container);
+        View promptPill = mCarNotificationActionsView.findViewById(R.id.magic_cue_prompt_pill);
+        TextView promptText = mCarNotificationActionsView.findViewById(R.id.magic_cue_prompt_text);
+
+        assertThat(magicCueContainer.getVisibility()).isEqualTo(View.VISIBLE);
+        assertThat(promptPill.getVisibility()).isEqualTo(View.VISIBLE);
+        assertThat(promptText.getText().toString()).isEqualTo("Reply Yes");
+    }
+
+    @Test
+    public void onBind_withoutSmartSuggestions_hidesMagicCueContainer() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ false);
+        AlertEntry alertEntry = new AlertEntry(mStatusBarNotification);
+        Ranking ranking = org.mockito.Mockito.mock(Ranking.class);
+        when(ranking.getSmartActions()).thenReturn(null);
+        when(ranking.getSmartReplies()).thenReturn(null);
+        alertEntry.setRanking(ranking);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory, alertEntry);
+
+        View magicCueContainer = mCarNotificationActionsView.findViewById(
+                R.id.magic_cue_buttons_container);
+
+        assertThat(magicCueContainer.getVisibility()).isEqualTo(View.GONE);
+    }
+
+    @Test
+    public void onBind_rankingUpdateSamePostTime_preservesPillVisibility() {
+        finishInflateWithIsCall(/* isCall= */ false);
+        statusBarNotificationHasActions(/* hasActions= */ false);
+        AlertEntry alertEntry = new AlertEntry(mStatusBarNotification);
+        Ranking ranking = org.mockito.Mockito.mock(Ranking.class);
+        String json = "{\"detail_title\":\"Title\",\"detail_subtitle\":\"Sub\"}";
+        android.os.Bundle extras = new android.os.Bundle();
+        extras.putCharSequence("android.extra.CONTENT_DESCRIPTION", json);
+        Notification.Action smartAction = new Notification.Action.Builder(
+                Icon.createWithResource(mContext, R.drawable.icon), "Prompt Text",
+                PendingIntent.getForegroundService(mContext, 0, new Intent(), FLAG_IMMUTABLE))
+                .addExtras(extras).build();
+        when(ranking.getSmartActions()).thenReturn(java.util.List.of(smartAction));
+        alertEntry.setRanking(ranking);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory, alertEntry);
+
+        View promptPill = mCarNotificationActionsView.findViewById(R.id.magic_cue_prompt_pill);
+        View detailPill = mCarNotificationActionsView.findViewById(R.id.magic_cue_detail_pill);
+
+        promptPill.performClick();
+        assertThat(promptPill.getVisibility()).isEqualTo(View.GONE);
+        assertThat(detailPill.getVisibility()).isEqualTo(View.VISIBLE);
+
+        mCarNotificationActionsView.bind(mNotificationClickHandlerFactory, alertEntry);
+
+        assertThat(promptPill.getVisibility()).isEqualTo(View.GONE);
+        assertThat(detailPill.getVisibility()).isEqualTo(View.VISIBLE);
     }
 
     private void finishInflateWithIsCall(boolean isCall) {
