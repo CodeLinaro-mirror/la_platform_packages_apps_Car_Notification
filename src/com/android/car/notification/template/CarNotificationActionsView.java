@@ -25,6 +25,9 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.service.notification.NotificationListenerService.Ranking;
+import android.service.notification.StatusBarNotification;
+import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.View;
@@ -45,6 +48,8 @@ import com.android.car.notification.NotificationDataManager;
 import com.android.car.notification.NotificationUtils;
 import com.android.car.notification.PreprocessingManager;
 import com.android.car.notification.R;
+import com.android.car.notification.magiccue.MagicCueData;
+import com.android.car.notification.magiccue.MagicCueParser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -98,12 +103,16 @@ public class CarNotificationActionsView extends LinearLayout implements
     final Drawable mMuteButtonDrawable;
     @VisibleForTesting
     final Drawable mUnmuteButtonDrawable;
+    private final Drawable mFallbackReplyIcon;
+    private final int mMagicCueIconSize;
 
 
     private NotificationDataManager mNotificationDataManager;
     private NotificationClickHandlerFactory mNotificationClickHandlerFactory;
     private AlertEntry mAlertEntry;
     private boolean mIsInCall;
+    private String mLastBoundKey;
+    private long mLastBoundPostTime;
 
     private View mMagicCueContainer;
     private View mPromptPill;
@@ -163,6 +172,9 @@ public class CarNotificationActionsView extends LinearLayout implements
         mReplyButtonDrawable = mContext.getDrawable(R.drawable.ic_reply);
         mMuteButtonDrawable = mContext.getDrawable(R.drawable.ic_mute);
         mUnmuteButtonDrawable = mContext.getDrawable(R.drawable.ic_unmute);
+        mFallbackReplyIcon = mContext.getDrawable(R.drawable.ic_reply);
+        mMagicCueIconSize = mContext.getResources().getDimensionPixelSize(
+                R.dimen.magic_cue_detail_icon_size);
         mEnablePlay =
                 mContext.getResources().getBoolean(R.bool.config_enableMessageNotificationPlay);
         mEnableDirectReply = mContext.getResources()
@@ -243,6 +255,7 @@ public class CarNotificationActionsView extends LinearLayout implements
         mAlertEntry = alertEntry;
 
         setVisibility(View.VISIBLE);
+        bindMagicCueSuggestions(alertEntry);
 
         if (CarAssistUtils.isCarCompatibleMessagingNotification(
                 alertEntry.getStatusBarNotification())) {
@@ -359,6 +372,216 @@ public class CarNotificationActionsView extends LinearLayout implements
     }
 
     /**
+     * Intercepts proactive suggestion data from the OS ranking map and binds it to the
+     * Magic Cue prompt and detail pills.
+     *
+     * We use AlertEntry.getPostTime() to track the notification's lifecycle timestamp.
+     * If the postTime changes (is greater than mLastBoundPostTime), we know a brand new
+     * message arrived, so we reset any open verification detail pills back to the primary
+     * prompt pill. If the postTime is unchanged, this is an in-place ranking update, so we
+     * preserve the user's active interaction state.
+     */
+    private void bindMagicCueSuggestions(AlertEntry alertEntry) {
+        if (mMagicCueContainer == null || mPromptPill == null || mDetailPill == null) {
+            return;
+        }
+        Ranking ranking =
+                alertEntry.getRanking();
+        if (ranking == null) {
+            return;
+        }
+
+        List<Notification.Action> smartActions = ranking.getSmartActions();
+        List<CharSequence> smartReplies = ranking.getSmartReplies();
+
+        Notification.Action targetAction = (smartActions != null && !smartActions.isEmpty())
+                ? smartActions.get(0) : null;
+        CharSequence targetReply = (smartReplies != null && !smartReplies.isEmpty())
+                ? smartReplies.get(0) : null;
+
+        MagicCueData parsedData = null;
+        Notification.Action boundAction = null;
+
+        if (targetAction != null) {
+            parsedData = MagicCueParser.INSTANCE.parseAction(targetAction);
+            boundAction = targetAction;
+        }
+        if (parsedData == null && targetReply != null) {
+            parsedData = MagicCueParser.INSTANCE.parseReply(targetReply);
+            boundAction = null;
+        }
+
+        long alertPostTime = alertEntry.getStatusBarNotification().getPostTime();
+        String currentKey = alertEntry.getKey();
+        boolean isFreshMessage = !TextUtils.equals(currentKey, mLastBoundKey)
+                || (alertPostTime > mLastBoundPostTime);
+        mLastBoundKey = currentKey;
+        mLastBoundPostTime = alertPostTime;
+
+        if (parsedData == null) {
+            mMagicCueContainer.setVisibility(View.GONE);
+            mPromptPill.setVisibility(View.GONE);
+            mDetailPill.setVisibility(View.GONE);
+            return;
+        }
+
+        mMagicCueContainer.setVisibility(View.VISIBLE);
+
+        if (isFreshMessage) {
+            mPromptPill.setVisibility(View.VISIBLE);
+            mDetailPill.setVisibility(View.GONE);
+        } else if (mPromptPill.getVisibility() != View.VISIBLE
+                && mDetailPill.getVisibility() != View.VISIBLE) {
+            mPromptPill.setVisibility(View.VISIBLE);
+        }
+
+        if (mPromptText != null) {
+            mPromptText.setText(parsedData.getPromptText());
+        }
+
+        if (parsedData instanceof MagicCueData.SmartAction) {
+            bindSmartAction(alertEntry, (MagicCueData.SmartAction) parsedData, boundAction);
+        } else if (parsedData instanceof MagicCueData.SmartReply) {
+            bindSmartReply(alertEntry, (MagicCueData.SmartReply) parsedData);
+        }
+    }
+
+    private void bindSmartAction(AlertEntry alertEntry, MagicCueData.SmartAction smartActionData,
+            Notification.Action boundAction) {
+        MagicCueData.SmartAction.Detail detail = smartActionData.getDetail();
+        StatusBarNotification sbn = alertEntry.getStatusBarNotification();
+        // Ensure target user Context is used so resources and drawables resolve correctly
+        // across multi-user boundaries.
+        Context userContext =
+                (sbn != null && sbn.getUser() != null)
+                        ? mContext.createContextAsUser(sbn.getUser(), 0) : mContext;
+
+        bindPromptView(alertEntry, boundAction, userContext);
+        bindDetailView(alertEntry, detail, boundAction, userContext);
+
+        View.OnClickListener clickHandler =
+                mNotificationClickHandlerFactory.getSmartActionClickHandler(
+                        alertEntry, boundAction);
+
+        if (clickHandler == null) {
+            Log.w(TAG, "SmartAction click handler is null; hiding MagicCue container");
+            mMagicCueContainer.setVisibility(View.GONE);
+            return;
+        }
+
+        if (detail == null) {
+            mPromptPill.setVisibility(View.VISIBLE);
+            mDetailPill.setVisibility(View.GONE);
+            mPromptPill.setOnClickListener(clickHandler);
+            return;
+        }
+
+        mPromptPill.setOnClickListener(v -> {
+            mPromptPill.setVisibility(View.GONE);
+            mDetailPill.setVisibility(View.VISIBLE);
+        });
+        mDetailPill.setOnClickListener(clickHandler);
+    }
+
+    private void bindSmartReply(AlertEntry alertEntry, MagicCueData.SmartReply smartReplyData) {
+        if (mPromptText != null) {
+            mPromptText.setCompoundDrawablesRelative(
+                    /* start= */ null,
+                    /* top= */ null,
+                    /* end= */ null,
+                    /* bottom= */ null);
+        }
+
+        if (mDetailTitle != null) mDetailTitle.setText(smartReplyData.getTitle());
+        if (mDetailSubtitle != null) mDetailSubtitle.setText(smartReplyData.getSubtitle());
+        if (mDetailSource != null) mDetailSource.setText(smartReplyData.getAppLabel());
+        if (mDetailIcon != null) {
+            mDetailIcon.setImageDrawable(mFallbackReplyIcon);
+            mDetailIcon.setVisibility(View.VISIBLE);
+        }
+
+        View.OnClickListener replyHandler =
+                mNotificationClickHandlerFactory.getSmartReplyClickHandler(
+                        alertEntry, smartReplyData.getPromptText());
+
+        if (replyHandler == null) {
+            Log.w(TAG, "SmartReply click handler is null; hiding MagicCue container");
+            mMagicCueContainer.setVisibility(View.GONE);
+            return;
+        }
+
+        mPromptPill.setOnClickListener(v -> {
+            mPromptPill.setVisibility(View.GONE);
+            mDetailPill.setVisibility(View.VISIBLE);
+        });
+        mDetailPill.setOnClickListener(replyHandler);
+    }
+
+    private void bindPromptView(AlertEntry alertEntry, Notification.Action boundAction,
+            Context userContext) {
+        if (mPromptText == null) {
+            return;
+        }
+        if (boundAction == null || boundAction.getIcon() == null) {
+            mPromptText.setCompoundDrawablesRelative(
+                    /* start= */ null,
+                    /* top= */ null,
+                    /* end= */ null,
+                    /* bottom= */ null);
+            return;
+        }
+        boundAction.getIcon().loadDrawableAsync(userContext, drawable -> {
+            if (mAlertEntry == null
+                    || !TextUtils.equals(mAlertEntry.getKey(), alertEntry.getKey())) {
+                return;
+            }
+            if (drawable != null) {
+                drawable.setBounds(0, 0, mMagicCueIconSize, mMagicCueIconSize);
+                mPromptText.setCompoundDrawablesRelative(
+                        drawable,
+                        /* top= */ null,
+                        /* end= */ null,
+                        /* bottom= */ null);
+            } else {
+                mPromptText.setCompoundDrawablesRelative(
+                        /* start= */ null,
+                        /* top= */ null,
+                        /* end= */ null,
+                        /* bottom= */ null);
+            }
+        }, getAsyncHandler());
+    }
+
+    private void bindDetailView(AlertEntry alertEntry, MagicCueData.SmartAction.Detail detail,
+            Notification.Action boundAction, Context userContext) {
+        if (detail == null) {
+            return;
+        }
+        if (mDetailTitle != null) mDetailTitle.setText(detail.getTitle());
+        if (mDetailSubtitle != null) mDetailSubtitle.setText(detail.getSubtitle());
+        if (mDetailSource != null) mDetailSource.setText(null);
+        if (mDetailIcon == null) {
+            return;
+        }
+        if (boundAction == null || boundAction.getIcon() == null) {
+            mDetailIcon.setVisibility(View.GONE);
+            return;
+        }
+        boundAction.getIcon().loadDrawableAsync(userContext, drawable -> {
+            if (mAlertEntry == null
+                    || !TextUtils.equals(mAlertEntry.getKey(), alertEntry.getKey())) {
+                return;
+            }
+            if (drawable != null) {
+                mDetailIcon.setImageDrawable(drawable);
+                mDetailIcon.setVisibility(View.VISIBLE);
+            } else {
+                mDetailIcon.setVisibility(View.GONE);
+            }
+        }, getAsyncHandler());
+    }
+
+    /**
      * Resets the notification actions empty for recycling.
      */
     public void reset() {
@@ -366,6 +589,8 @@ public class CarNotificationActionsView extends LinearLayout implements
         PreprocessingManager.getInstance(getContext()).removeCallStateListener(this);
         mAlertEntry = null;
         mNotificationClickHandlerFactory = null;
+        mLastBoundKey = null;
+        mLastBoundPostTime = 0L;
     }
 
     private void resetButtons() {
