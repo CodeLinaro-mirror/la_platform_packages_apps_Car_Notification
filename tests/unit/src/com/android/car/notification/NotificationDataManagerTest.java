@@ -328,7 +328,8 @@ public class NotificationDataManagerTest {
                     /* proposedImportance= */ 0,
                     /* sensitiveContent= */ false,
                     /* summarization = */ null,
-                    /* highestPriorityMatchingRule= */ 0
+                    /* highestPriorityMatchingRule= */ 0,
+                    /* agentInteractionFlags= */ 0
             );
             rankings[i] = ranking;
         }
