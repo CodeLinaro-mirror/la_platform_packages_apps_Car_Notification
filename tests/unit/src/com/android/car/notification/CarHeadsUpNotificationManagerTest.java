@@ -16,13 +16,18 @@
 
 package com.android.car.notification;
 
+import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_DOWN;
+import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_LEFT;
+import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_RIGHT;
+import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_UP;
+
 import static com.google.common.truth.Truth.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -51,6 +56,7 @@ import android.platform.test.flag.junit.DeviceFlagsValueProvider;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.testing.TestableContext;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
 
@@ -979,5 +985,48 @@ public class CarHeadsUpNotificationManagerTest {
                     .isEqualTo("Navigate");
             verify(mockViewHolder, never()).bind(any(), anyBoolean(), anyBoolean(), anyBoolean());
         });
+    }
+
+    @Test
+    public void getDirectionMask_gravityTop_returnsUpLeftRight() {
+        int mask = mManager.getDirectionMask(Gravity.TOP, View.LAYOUT_DIRECTION_LTR);
+        assertThat(mask).isEqualTo(SWIPE_UP | SWIPE_LEFT | SWIPE_RIGHT);
+    }
+
+    @Test
+    public void getDirectionMask_gravityBottom_returnsDownLeftRight() {
+        int mask = mManager.getDirectionMask(Gravity.BOTTOM, View.LAYOUT_DIRECTION_LTR);
+        assertThat(mask).isEqualTo(SWIPE_DOWN | SWIPE_LEFT | SWIPE_RIGHT);
+    }
+
+    @Test
+    public void getDirectionMask_gravityLeft_returnsUpLeft() {
+        int mask = mManager.getDirectionMask(Gravity.LEFT, View.LAYOUT_DIRECTION_LTR);
+        assertThat(mask).isEqualTo(SWIPE_UP | SWIPE_LEFT);
+    }
+
+    @Test
+    public void getDirectionMask_gravityBottomRight_returnsDownRight() {
+        int mask = mManager.getDirectionMask(Gravity.BOTTOM | Gravity.RIGHT,
+                View.LAYOUT_DIRECTION_LTR);
+        assertThat(mask).isEqualTo(SWIPE_DOWN | SWIPE_RIGHT);
+    }
+
+    @Test
+    public void getDirectionMask_gravityCenter_returnsAllDirections() {
+        int mask = mManager.getDirectionMask(Gravity.CENTER, View.LAYOUT_DIRECTION_LTR);
+        assertThat(mask).isEqualTo(SWIPE_UP | SWIPE_DOWN | SWIPE_LEFT | SWIPE_RIGHT);
+    }
+
+    @Test
+    public void getDirectionMask_gravityStart_rtl_returnsUpRight() {
+        int mask = mManager.getDirectionMask(Gravity.START, View.LAYOUT_DIRECTION_RTL);
+        assertThat(mask).isEqualTo(SWIPE_UP | SWIPE_RIGHT);
+    }
+
+    @Test
+    public void getDirectionMask_gravityEnd_rtl_returnsUpLeft() {
+        int mask = mManager.getDirectionMask(Gravity.END, View.LAYOUT_DIRECTION_RTL);
+        assertThat(mask).isEqualTo(SWIPE_UP | SWIPE_LEFT);
     }
 }

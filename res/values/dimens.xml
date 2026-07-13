@@ -38,6 +38,7 @@
     <dimen name="unshown_count_start_margin">@*android:dimen/car_padding_1</dimen>
     <dimen name="unread_message_count_margin">@*android:dimen/car_padding_3</dimen>
     <dimen name="headsup_notification_top_margin">@*android:dimen/car_padding_1</dimen>
+    <dimen name="headsup_notification_bottom_margin">@*android:dimen/car_padding_1</dimen>
     <dimen name="headsup_notification_big_icon_margin">@*android:dimen/car_padding_3</dimen>
     <dimen name="in_group_timestamp_start_margin">@*android:dimen/car_padding_2</dimen>
     <dimen name="item_spacing">@*android:dimen/car_padding_2</dimen>
