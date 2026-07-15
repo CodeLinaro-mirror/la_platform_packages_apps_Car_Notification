@@ -792,9 +792,9 @@ public class CarHeadsUpNotificationManagerTest {
                 /* isBubble= */ false,
                 /* proposedImportance= */ 0,
                 /* sensitiveContent= */ false,
-                /* summarization = */ null,
-                /* highestPriorityMatchingRule= */ 0
-        );
+                /* summarization= */ null,
+                /* highestPriorityMatchingRule= */ 0,
+                /* agentInteractionFlags= */ 0);
         NotificationListenerService.RankingMap rankingMap =
                 new NotificationListenerService.RankingMap(
                         new NotificationListenerService.Ranking[]{ranking});
@@ -844,9 +844,9 @@ public class CarHeadsUpNotificationManagerTest {
                 /* isBubble= */ false,
                 /* proposedImportance= */ 0,
                 /* sensitiveContent= */ false,
-                /* summarization = */ null,
-                /* highestPriorityMatchingRule= */ 0
-        );
+                /* summarization= */ null,
+                /* highestPriorityMatchingRule= */ 0,
+                /* agentInteractionFlags= */ 0);
         NotificationListenerService.RankingMap rankingMap =
                 new NotificationListenerService.RankingMap(
                         new NotificationListenerService.Ranking[]{ranking});
@@ -901,7 +901,8 @@ public class CarHeadsUpNotificationManagerTest {
                     /* proposedImportance= */ 0,
                     /* sensitiveContent= */ false,
                     /* summarization = */ null,
-                    /* highestPriorityMatchingRule= */ 0
+                    /* highestPriorityMatchingRule= */ 0,
+                    /* agentInteractionFlags= */ 0
             );
             NotificationListenerService.RankingMap rankingMap =
                     new NotificationListenerService.RankingMap(
@@ -963,7 +964,8 @@ public class CarHeadsUpNotificationManagerTest {
                     /* proposedImportance= */ 0,
                     /* sensitiveContent= */ false,
                     /* summarization = */ null,
-                    /* highestPriorityMatchingRule= */ 0
+                    /* highestPriorityMatchingRule= */ 0,
+                    /* agentInteractionFlags= */ 0
             );
             NotificationListenerService.RankingMap rankingMap =
                     new NotificationListenerService.RankingMap(
