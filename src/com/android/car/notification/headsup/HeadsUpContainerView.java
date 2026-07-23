@@ -75,6 +75,8 @@ public class HeadsUpContainerView extends FrameLayout {
         // delegate focus to its children, even though the container itself isn't focusable.
         setContentDescription(ROTARY_FOCUS_DELEGATING_CONTAINER);
         setClickable(false);
+        setClipChildren(false);
+        setClipToPadding(false);
     }
 
     @Override
