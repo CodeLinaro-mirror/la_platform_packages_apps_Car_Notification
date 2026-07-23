@@ -17,10 +17,13 @@
 package com.android.car.notification.headsup;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.car.notification.CarNotificationTypeItem;
@@ -42,6 +45,11 @@ public class CarHeadsUpNotificationContainer {
     protected boolean mShowHunOnBottom;
     private final Context mContext;
 
+    /**
+     * Constructs a new {@link CarHeadsUpNotificationContainer}.
+     *
+     * @param context The application or activity context.
+     */
     public CarHeadsUpNotificationContainer(Context context) {
         mContext = context;
     }
@@ -86,6 +94,9 @@ public class CarHeadsUpNotificationContainer {
         getHunRootView().setVisibility(View.INVISIBLE);
     }
 
+    /**
+     * Returns the {@link Context} associated with this container.
+     */
     protected Context getContext() {
         return mContext;
     }
@@ -107,10 +118,37 @@ public class CarHeadsUpNotificationContainer {
         }
     }
 
+    /**
+     * Adjusts the layout parameters of the notification view before displaying it.
+     *
+     * @param notificationView The notification view whose layout parameters are to be adjusted.
+     */
+    protected void adjustNotificationViewLayoutParams(@NonNull View notificationView) {
+        // Default implementation does nothing (preserves legacy card margins).
+    }
+
+    /**
+     * Returns the gravity used for positioning notifications within the container.
+     */
+    public int getNotificationGravity() {
+        return mShowHunOnBottom ? Gravity.BOTTOM : Gravity.TOP;
+    }
+
+    /**
+     * Inserts the notification view into the content container based on its {@link HunImportance}.
+     *
+     * @param notificationView The notification view to display.
+     * @param hunImportance The importance level used to determine the view's Z-index placement.
+     */
     private void displayNotificationInner(View notificationView, HunImportance hunImportance) {
+        adjustNotificationViewLayoutParams(notificationView);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.gravity = getNotificationGravity();
+
         if (mHunImportanceLinkedList.isEmpty() || hunImportance.equals(HunImportance.EMERGENCY)) {
             mHunImportanceLinkedList.add(hunImportance);
-            getHunContent().addView(notificationView);
+            getHunContent().addView(notificationView, params);
             return;
         }
 
@@ -120,12 +158,12 @@ public class CarHeadsUpNotificationContainer {
         }
         if (index < mHunImportanceLinkedList.size()) {
             mHunImportanceLinkedList.add(index, hunImportance);
-            getHunContent().addView(notificationView, index);
+            getHunContent().addView(notificationView, index, params);
             return;
         }
 
         mHunImportanceLinkedList.add(hunImportance);
-        getHunContent().addView(notificationView);
+        getHunContent().addView(notificationView, params);
     }
 
     /**
@@ -211,6 +249,12 @@ public class CarHeadsUpNotificationContainer {
         return mHunContent.getChildAt(mHunContent.getChildCount() - 1) == view;
     }
 
+    /**
+     * Maps a {@link CarNotificationTypeItem} to its corresponding {@link HunImportance} level.
+     *
+     * @param notificationTypeItem The notification type item.
+     * @return The corresponding {@link HunImportance}.
+     */
     private HunImportance getImportanceForCarNotificationTypeItem(
             CarNotificationTypeItem notificationTypeItem) {
         if (notificationTypeItem == CarNotificationTypeItem.EMERGENCY) {
@@ -237,14 +281,31 @@ public class CarHeadsUpNotificationContainer {
 
         private final Integer mLevel;
 
+        /**
+         * Constructs a new {@link HunImportance} with the specified hierarchy level.
+         *
+         * @param level The numeric importance level (higher value indicates higher importance).
+         */
         HunImportance(int level) {
             this.mLevel = level;
         }
 
+        /**
+         * Returns whether this importance level is higher than the given importance level.
+         *
+         * @param other The other {@link HunImportance} to compare against.
+         * @return {@code true} if this level is strictly greater than {@code other}'s level.
+         */
         boolean isMoreImportantThan(HunImportance other) {
             return this.mLevel > other.mLevel;
         }
 
+        /**
+         * Returns whether this importance level is lower than the given importance level.
+         *
+         * @param other The other {@link HunImportance} to compare against.
+         * @return {@code true} if this level is strictly less than {@code other}'s level.
+         */
         boolean isLessImportantThan(HunImportance other) {
             return this.mLevel < other.mLevel;
         }

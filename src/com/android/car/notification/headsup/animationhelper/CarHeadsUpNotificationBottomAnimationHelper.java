@@ -35,14 +35,17 @@ public class CarHeadsUpNotificationBottomAnimationHelper implements
         AnimatorSet animatorSet = (AnimatorSet) AnimatorInflater.loadAnimator(
                 context, R.animator.heads_up_notification_transition_in);
         ObjectAnimator objectAnimator = (ObjectAnimator) animatorSet.getChildAnimations().get(0);
-        objectAnimator.setFloatValues(getHUNFinalPosition());
+        objectAnimator.setFloatValues(getHUNInitialPosition(view), getHUNFinalPosition(view));
         return animatorSet;
     }
 
     @Override
     public AnimatorSet getAnimateOutAnimator(Context context, View view) {
-        return (AnimatorSet) AnimatorInflater.loadAnimator(
+        AnimatorSet animatorSet = (AnimatorSet) AnimatorInflater.loadAnimator(
                 context, R.animator.heads_up_notification_transition_out);
+        ObjectAnimator objectAnimator = (ObjectAnimator) animatorSet.getChildAnimations().get(0);
+        objectAnimator.setFloatValues(getHUNFinalPosition(view), getHUNInitialPosition(view));
+        return animatorSet;
     }
 
     @Override
@@ -52,10 +55,11 @@ public class CarHeadsUpNotificationBottomAnimationHelper implements
     }
 
     private float getHUNInitialPosition(View view) {
-        return view.getHeight();
+        View parent = (View) view.getParent();
+        return parent != null ? parent.getHeight() : view.getTop() + view.getHeight();
     }
 
-    private float getHUNFinalPosition() {
-        return 0f;
+    private float getHUNFinalPosition(View view) {
+        return view.getTop();
     }
 }
