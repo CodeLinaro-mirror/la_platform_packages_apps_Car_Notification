@@ -24,10 +24,6 @@ import static com.android.car.assist.client.CarAssistUtils.isCarCompatibleMessag
 import static com.android.car.notification.CarNotificationDiff.sameNotificationKey;
 import static com.android.car.notification.NotificationUtils.hasCarPromotableCharacteristics;
 import static com.android.car.notification.NotificationUtils.isCategoryCall;
-import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_DOWN;
-import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_LEFT;
-import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_RIGHT;
-import static com.android.car.notification.HeadsUpNotificationOnTouchListener.SWIPE_UP;
 import static com.android.systemui.car.Flags.promotedNotifications;
 
 import android.animation.Animator;
@@ -47,7 +43,6 @@ import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.NotificationListenerService.RankingMap;
 import android.util.Log;
 import android.util.Pair;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -581,66 +576,14 @@ public class CarHeadsUpNotificationManager
         // Add swipe gesture
         View cardView = notificationView.findViewById(R.id.card_view);
         cardView.setOnTouchListener(new HeadsUpNotificationOnTouchListener(cardView,
-                () -> dismissHun(alertEntry, /* shouldAnimate= */ false),
-                () -> getDirectionMask(mHunContainer.getNotificationGravity(),
-                        notificationView.getLayoutDirection())));
+                () -> dismissHun(alertEntry, /* shouldAnimate= */ false)));
 
         // Add dismiss button listener
-        View dismissButton = notificationView.findViewById(R.id.dismiss_button);
+        View dismissButton = notificationView.findViewById(
+                R.id.dismiss_button);
         if (dismissButton != null) {
             dismissButton.setOnClickListener(v ->
                     dismissHun(alertEntry, /* shouldAnimate= */ true));
-        }
-    }
-
-    /**
-     * Converts a layout gravity to a direction mask, which is an integer defining in which
-     * directions the notification can be dismissed.
-     *
-     * <p>If the provided gravity lacks a horizontal aspect, {@link Gravity#CENTER_HORIZONTAL}
-     * is assumed. If it lacks a vertical aspect, {@link Gravity#TOP} is assumed.
-     *
-     * @param gravity The gravity of the notification window.
-     * @param layoutDirection The layout direction of the notification view, used to resolve
-     *         absolute gravity.
-     * @return A bitmask composed of {@link HeadsUpNotificationOnTouchListener#SWIPE_UP},
-     *         {@link HeadsUpNotificationOnTouchListener#SWIPE_DOWN},
-     *         {@link HeadsUpNotificationOnTouchListener#SWIPE_LEFT}, and/or
-     *         {@link HeadsUpNotificationOnTouchListener#SWIPE_RIGHT}.
-     */
-    protected int getDirectionMask(int gravity, int layoutDirection) {
-        return getHorizontalDirectionMask(gravity, layoutDirection)
-                | getVerticalDirectionMask(gravity);
-    }
-
-    private int getHorizontalDirectionMask(int gravity, int layoutDirection) {
-        int absoluteGravity = Gravity.getAbsoluteGravity(gravity, layoutDirection);
-        int hGravity = absoluteGravity & Gravity.HORIZONTAL_GRAVITY_MASK;
-        if (hGravity == Gravity.NO_GRAVITY) {
-            hGravity = Gravity.CENTER_HORIZONTAL;
-        }
-
-        if (hGravity == Gravity.LEFT) {
-            return SWIPE_LEFT;
-        } else if (hGravity == Gravity.RIGHT) {
-            return SWIPE_RIGHT;
-        } else {
-            return SWIPE_LEFT | SWIPE_RIGHT;
-        }
-    }
-
-    private int getVerticalDirectionMask(int gravity) {
-        int vGravity = gravity & Gravity.VERTICAL_GRAVITY_MASK;
-        if (vGravity == Gravity.NO_GRAVITY) {
-            vGravity = Gravity.TOP;
-        }
-
-        if (vGravity == Gravity.BOTTOM) {
-            return SWIPE_DOWN;
-        } else if (vGravity == Gravity.TOP) {
-            return SWIPE_UP;
-        } else {
-            return SWIPE_DOWN | SWIPE_UP;
         }
     }
 

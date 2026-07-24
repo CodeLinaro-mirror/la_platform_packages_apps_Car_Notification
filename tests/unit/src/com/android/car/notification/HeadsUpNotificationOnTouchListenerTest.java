@@ -383,9 +383,7 @@ public class HeadsUpNotificationOnTouchListenerTest {
 
     private void createHeadsUpNotificationOnTouchListener() {
         mHeadsUpNotificationOnTouchListener = new HeadsUpNotificationOnTouchListener(mView,
-                mDismissCallbacks, () -> HeadsUpNotificationOnTouchListener.SWIPE_UP
-                | HeadsUpNotificationOnTouchListener.SWIPE_LEFT
-                | HeadsUpNotificationOnTouchListener.SWIPE_RIGHT) {
+                mDismissCallbacks) {
             @Override
             MotionEvent obtainMotionEvent(MotionEvent motionEvent) {
                 return mNewMotionEvent;
