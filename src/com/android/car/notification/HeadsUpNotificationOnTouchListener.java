@@ -26,6 +26,8 @@ import android.view.ViewConfiguration;
 import android.view.ViewPropertyAnimator;
 import android.view.ViewTreeObserver;
 
+import androidx.annotation.NonNull;
+
 import com.android.internal.annotations.VisibleForTesting;
 
 import java.util.concurrent.TimeUnit;
@@ -34,6 +36,11 @@ import java.util.concurrent.TimeUnit;
  * OnTouchListener that enables swipe-to-dismiss gesture on heads-up notifications.
  */
 class HeadsUpNotificationOnTouchListener implements View.OnTouchListener {
+    public static final int SWIPE_UP = 1 << 0;
+    public static final int SWIPE_DOWN = 1 << 1;
+    public static final int SWIPE_LEFT = 1 << 2;
+    public static final int SWIPE_RIGHT = 1 << 3;
+
     // todo(b/301474982): converge common logic in this and CarNotificationItemTouchListener class.
     private static final int INITIAL_TRANSLATION_X = 0;
     private static final int INITIAL_TRANSLATION_Y = 0;
@@ -53,6 +60,7 @@ class HeadsUpNotificationOnTouchListener implements View.OnTouchListener {
     private static final int PIXELS_PER_SECOND = (int) TimeUnit.SECONDS.toMillis(1);
     private final View mView;
     private final DismissCallbacks mCallbacks;
+    private final DirectionMaskProvider mDirectionMaskProvider;
     private final Axis mDismissAxis;
     /**
      * Distance a touch can wander before we think the user is scrolling in pixels.
@@ -95,6 +103,10 @@ class HeadsUpNotificationOnTouchListener implements View.OnTouchListener {
         void onDismiss();
     }
 
+    interface DirectionMaskProvider {
+        int getDirectionMask();
+    }
+
     private enum Axis {
         HORIZONTAL, VERTICAL;
 
@@ -108,9 +120,11 @@ class HeadsUpNotificationOnTouchListener implements View.OnTouchListener {
         }
     }
 
-    HeadsUpNotificationOnTouchListener(View view, DismissCallbacks callbacks) {
+    HeadsUpNotificationOnTouchListener(View view, DismissCallbacks callbacks,
+            @NonNull DirectionMaskProvider directionMaskProvider) {
         mView = view;
         mCallbacks = callbacks;
+        mDirectionMaskProvider = directionMaskProvider;
         Resources res = view.getContext().getResources();
         mDismissAxis = res.getBoolean(R.bool.config_isHeadsUpNotificationDismissibleVertically)
                 ? Axis.VERTICAL : Axis.HORIZONTAL;
@@ -168,28 +182,32 @@ class HeadsUpNotificationOnTouchListener implements View.OnTouchListener {
                         getDeltaInAxis(mDownX, mDownY, motionEvent, mDismissAxis);
                 boolean shouldBeDismissed = false;
                 boolean dismissInPositiveDirection = false;
-                if (Math.abs(deltaInDismissAxis) > mDismissDelta) {
+                if (isDirectionAllowed(deltaInDismissAxis)
+                        && Math.abs(deltaInDismissAxis) > mDismissDelta) {
                     // dismiss when the movement is more than the defined threshold.
                     shouldBeDismissed = true;
                     dismissInPositiveDirection = deltaInDismissAxis > 0;
-                } else if (mSwiping && isFlingEnoughForDismiss(mVelocityTracker, mDismissAxis)
+                } else if (mSwiping && isDirectionAllowed(deltaInDismissAxis)
+                        && isFlingEnoughForDismiss(mVelocityTracker, mDismissAxis)
                         && isFlingInSameDirectionAsDelta(
                                 deltaInDismissAxis, mVelocityTracker, mDismissAxis)) {
                     // dismiss when the velocity is more than the defined threshold.
-                    // dismiss only if flinging in the same direction as dragging.
                     shouldBeDismissed = true;
-                    dismissInPositiveDirection =
-                            getVelocityInAxis(mVelocityTracker, mDismissAxis) > 0;
+                    dismissInPositiveDirection = deltaInDismissAxis > 0;
                 }
 
                 if (shouldBeDismissed) {
-                    mCallbacks.onDismiss();
-                    animateDismissInAxis(mView, mDismissAxis, dismissInPositiveDirection);
-                } else if (mSwiping) {
-                    animateToCenter();
+                    animateDismissInAxis(view, mDismissAxis, dismissInPositiveDirection);
+                    if (mCallbacks != null) {
+                        mCallbacks.onDismiss();
+                    }
+                    reset();
+                    return true;
                 }
+
+                animateToCenter();
                 reset();
-                break;
+                return true;
             }
 
             case MotionEvent.ACTION_CANCEL: {
@@ -209,22 +227,45 @@ class HeadsUpNotificationOnTouchListener implements View.OnTouchListener {
                 mVelocityTracker.addMovement(motionEvent);
                 float deltaInDismissAxis =
                         getDeltaInAxis(mDownX, mDownY, motionEvent, mDismissAxis);
-                if (Math.abs(deltaInDismissAxis) > mTouchSlop) {
+                if (Math.abs(deltaInDismissAxis) > mTouchSlop
+                        && isDirectionAllowed(deltaInDismissAxis)) {
                     mSwiping = true;
                     mSwipingSlop = (deltaInDismissAxis > 0 ? mTouchSlop : -mTouchSlop);
                     disallowAndCancelTouchEvents(mView, motionEvent);
                 }
 
                 if (mSwiping) {
-                    mTranslation = deltaInDismissAxis;
-                    moveView(mView,
-                            /* translation= */ deltaInDismissAxis - mSwipingSlop, mDismissAxis);
+                    float translation = deltaInDismissAxis - mSwipingSlop;
+                    if (!isDirectionAllowed(deltaInDismissAxis)) {
+                        translation = 0;
+                    }
+                    mTranslation = translation;
+                    moveView(mView, mTranslation, mDismissAxis);
                     mView.setAlpha(getAlphaForDismissingView(mTranslation, mMaxTranslation));
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    private boolean isDirectionAllowed(float deltaInDismissAxis) {
+        int mask = mDirectionMaskProvider.getDirectionMask();
+        if (mDismissAxis == Axis.VERTICAL) {
+            if (deltaInDismissAxis > 0) {
+                return (mask & SWIPE_DOWN) != 0;
+            } else if (deltaInDismissAxis < 0) {
+                return (mask & SWIPE_UP) != 0;
+            }
+            return true;
+        } else {
+            if (deltaInDismissAxis > 0) {
+                return (mask & SWIPE_RIGHT) != 0;
+            } else if (deltaInDismissAxis < 0) {
+                return (mask & SWIPE_LEFT) != 0;
+            }
+            return true;
+        }
     }
 
     private void animateToCenter() {
