@@ -103,6 +103,7 @@ public class CarNotificationItemTouchListener extends RecyclerView.SimpleOnItemT
     private VelocityTracker mVelocityTracker;
     private float mInitialX;
     private float mInitialY;
+    private float mDragStartX;
     private boolean mIsSwiping;
     @Nullable
     private CarNotificationBaseViewHolder mViewHolder;
@@ -181,6 +182,7 @@ public class CarNotificationItemTouchListener extends RecyclerView.SimpleOnItemT
                 mVelocityTracker.addMovement(event);
                 mInitialX = event.getX();
                 mInitialY = event.getY();
+                mDragStartX = mInitialX;
 
                 View viewAtPoint = recyclerView.findChildViewUnder(mInitialX, mInitialY);
                 if (viewAtPoint == null) {
@@ -257,8 +259,7 @@ public class CarNotificationItemTouchListener extends RecyclerView.SimpleOnItemT
                         mIsSwiping = true;
 
                         // We don't want to suddenly jump the slop distance.
-                        mInitialX = event.getX();
-                        mInitialY = event.getY();
+                        mDragStartX += Math.signum(deltaX) * mTouchSlop;
 
                         onSwipeGestureStart(recyclerView);
                         return true;
@@ -325,7 +326,7 @@ public class CarNotificationItemTouchListener extends RecyclerView.SimpleOnItemT
                     break;
                 }
 
-                float deltaX = event.getX() - mInitialX;
+                float deltaX = event.getX() - mDragStartX;
                 float translateX = mDismissAnimationHelper.calculateTranslateDistance(mViewHolder,
                         deltaX);
                 float alpha = mDismissAnimationHelper.calculateAlphaValue(mViewHolder, deltaX);
@@ -468,7 +469,7 @@ public class CarNotificationItemTouchListener extends RecyclerView.SimpleOnItemT
             Log.d(TAG, "isTargetSwipedFarEnough"
                     + " isSameDirection=" + isSameDirection
                     + " hasEnoughMovement=" + hasEnoughMovement
-                    + " velocityX=%f" + velocityX);
+                    + " velocityX=" + velocityX);
         }
 
         return isSameDirection && hasEnoughMovement;

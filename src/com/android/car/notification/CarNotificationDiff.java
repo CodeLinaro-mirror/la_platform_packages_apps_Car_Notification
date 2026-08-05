@@ -107,10 +107,8 @@ class CarNotificationDiff extends DiffUtil.Callback {
             return false;
         }
 
-        if (showRecentsAndOlderHeaders) {
-            if (oldItem.isSeen() != newItem.isSeen()) {
-                return false;
-            }
+        if (showRecentsAndOlderHeaders && oldItem.isSeen() != newItem.isSeen()) {
+            return false;
         }
 
         return sameNotificationKey(

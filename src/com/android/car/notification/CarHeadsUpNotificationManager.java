@@ -890,13 +890,12 @@ public class CarHeadsUpNotificationManager
 
         // Do not show if importance < HIGH
         Ranking ranking = getRanking();
-        if (mRankingMapProvider.getCurrentRanking().getRanking(alertEntry.getKey(), ranking)) {
-            if (ranking.getImportance() < NotificationManager.IMPORTANCE_HIGH) {
-                if (DEBUG) {
-                    Log.d(TAG, "Unable to show as HUN: importance is not sufficient");
-                }
-                return false;
+        if (mRankingMapProvider.getCurrentRanking().getRanking(alertEntry.getKey(), ranking)
+                && ranking.getImportance() < NotificationManager.IMPORTANCE_HIGH) {
+            if (DEBUG) {
+                Log.d(TAG, "Unable to show as HUN: importance is not sufficient");
             }
+            return false;
         }
 
         if (NotificationUtils.isSystemPrivilegedOrPlatformKey(mContext, alertEntry)) {
