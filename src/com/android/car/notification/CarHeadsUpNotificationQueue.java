@@ -28,12 +28,15 @@ import android.content.Context;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.text.TextUtils;
+import android.util.ArraySet;
 
 import androidx.annotation.AnyThread;
 
 import com.android.internal.annotations.VisibleForTesting;
 
 import java.time.Clock;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -108,10 +111,12 @@ public class CarHeadsUpNotificationQueue implements
                 R.integer.headsup_queue_expire_parked_duration_ms);
         mHeadsUpDelayDuration = mContext.getResources().getInteger(
                 R.integer.headsup_delay_duration);
-        mNotificationCategoriesForImmediateShow = Set.of(context.getResources().getStringArray(
-                R.array.headsup_category_immediate_show));
-        mPackagesToThrottleHeadsUp = Set.of(context.getResources().getStringArray(
-                R.array.headsup_throttled_foreground_packages));
+        mNotificationCategoriesForImmediateShow = Collections.unmodifiableSet(
+                new ArraySet<>(Arrays.asList(context.getResources().getStringArray(
+                        R.array.headsup_category_immediate_show))));
+        mPackagesToThrottleHeadsUp = Collections.unmodifiableSet(
+                new ArraySet<>(Arrays.asList(context.getResources().getStringArray(
+                        R.array.headsup_throttled_foreground_packages))));
         String notificationChannelName = context.getResources().getString(
                 R.string.hun_suppression_channel_name);
         mNotificationTitleInParkState = context.getResources().getString(
@@ -275,7 +280,10 @@ public class CarHeadsUpNotificationQueue implements
      * Returns {@code true} if the {@code category} should be shown immediately.
      */
     private boolean isCategoryImmediateShow(@Nullable String category) {
-        return category != null && mNotificationCategoriesForImmediateShow.contains(category);
+        if (category == null) {
+            return false;
+        }
+        return mNotificationCategoriesForImmediateShow.contains(category);
     }
 
     @VisibleForTesting
