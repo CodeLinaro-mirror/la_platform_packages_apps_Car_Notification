@@ -130,6 +130,20 @@ public class CarHeadsUpNotificationQueueTest {
     }
 
     @Test
+    public void createCarHeadsUpNotificationQueue_duplicateResourceValues_doesNotThrowException() {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_category_immediate_show, /* value= */
+                new String[]{"car_emergency", "car_emergency", "navigation"});
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_throttled_foreground_packages, /* value= */
+                new String[]{PKG_1, PKG_1, PKG_2});
+
+        mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
+
+        assertThat(mCarHeadsUpNotificationQueue).isNotNull();
+    }
+
+    @Test
     public void addToQueue_prioritises_postTimeOfHeadsUp() {
         mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
         AlertEntry alertEntry1 = new AlertEntry(generateMockStatusBarNotification(
@@ -266,6 +280,9 @@ public class CarHeadsUpNotificationQueueTest {
 
     @Test
     public void addToQueue_handles_notificationWithNoCategory() {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_category_immediate_show, /* value= */
+                new String[]{"car_emergency"});
         mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
         AlertEntry alertEntry1 = new AlertEntry(generateMockStatusBarNotification(
                 "key1", /* category= */ null), 4000);
@@ -612,6 +629,33 @@ public class CarHeadsUpNotificationQueueTest {
 
         verify(mScheduledExecutorService, never()).schedule(any(Runnable.class), anyLong(),
                 any(TimeUnit.class));
+    }
+
+    @Test
+    public void onTaskMovedToFront_nullBaseActivity_doesNotCrash() throws RemoteException {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_throttled_foreground_packages, /* value= */ new String[]{PKG_1});
+        mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
+        verify(mActivityTaskManager).registerTaskStackListener(mTaskStackListenerArg.capture());
+
+        ActivityManager.RunningTaskInfo mockRunningTaskInfo = mock(
+                ActivityManager.RunningTaskInfo.class);
+        mockRunningTaskInfo.baseActivity = null;
+
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo);
+    }
+
+    @Test
+    public void onTaskMovedToFront_nullPackageName_doesNotCrash() throws RemoteException {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_throttled_foreground_packages, /* value= */ new String[]{PKG_1});
+        mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
+        verify(mActivityTaskManager).registerTaskStackListener(mTaskStackListenerArg.capture());
+
+        ActivityManager.RunningTaskInfo mockRunningTaskInfo = generateRunningTaskInfo(
+                /* pkg= */ null, /* displayAreaFeatureId= */ 111);
+
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo);
     }
 
     @Test
