@@ -126,7 +126,6 @@ public class CarHeadsUpNotificationManager
     private final boolean mEnableNavigationHeadsup;
     private final long mDuration;
     private final long mMinDisplayDuration;
-    private HeadsUpNotificationAnimationHelper mAnimationHelper;
     private final boolean mIsSuppressAndThrottleHeadsUp;
 
     private final KeyguardManager mKeyguardManager;
@@ -179,7 +178,6 @@ public class CarHeadsUpNotificationManager
         mMinDisplayDuration = mContext.getResources().getInteger(
                 R.integer.heads_up_notification_minimum_time);
         mHunContainer = hunContainer;
-        mAnimationHelper = mHunContainer.getAnimationHelper();
 
         mKeyguardManager = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         mPreprocessingManager = PreprocessingManager.getInstance(context);
@@ -557,8 +555,10 @@ public class CarHeadsUpNotificationManager
                     public void onGlobalLayout() {
                         View view = currentNotification.getNotificationView();
                         if (shouldShowAnimation) {
-                            mAnimationHelper.resetHUNPosition(view);
-                            AnimatorSet animatorSet = mAnimationHelper.getAnimateInAnimator(
+                            HeadsUpNotificationAnimationHelper animationHelper =
+                                    getAnimationHelper();
+                            animationHelper.resetHUNPosition(view);
+                            AnimatorSet animatorSet = animationHelper.getAnimateInAnimator(
                                     mContext, view);
                             animatorSet.setTarget(view);
                             animatorSet.start();
@@ -747,7 +747,8 @@ public class CarHeadsUpNotificationManager
             return;
         }
 
-        AnimatorSet animatorSet = mAnimationHelper.getAnimateOutAnimator(mContext, headsUpView);
+        HeadsUpNotificationAnimationHelper animationHelper = getAnimationHelper();
+        AnimatorSet animatorSet = animationHelper.getAnimateOutAnimator(mContext, headsUpView);
         animatorSet.setTarget(headsUpView);
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -756,6 +757,10 @@ public class CarHeadsUpNotificationManager
             }
         });
         animatorSet.start();
+    }
+
+    private HeadsUpNotificationAnimationHelper getAnimationHelper() {
+        return mHunContainer.getAnimationHelper();
     }
 
     /**

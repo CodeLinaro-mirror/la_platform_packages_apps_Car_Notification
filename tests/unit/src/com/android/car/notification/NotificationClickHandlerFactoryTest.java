@@ -117,6 +117,7 @@ public class NotificationClickHandlerFactoryTest {
     @Before
     public void setUp() {
         mSession = ExtendedMockito.mockitoSession()
+                .initMocks(this)
                 .mockStatic(NotificationUtils.class)
                 .strictness(Strictness.LENIENT)
                 .startMocking();

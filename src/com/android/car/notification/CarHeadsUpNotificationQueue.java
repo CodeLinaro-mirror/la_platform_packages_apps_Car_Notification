@@ -29,21 +29,23 @@ import android.os.RemoteException;
 import android.os.UserHandle;
 import android.text.TextUtils;
 import android.util.ArraySet;
+import android.view.Display;
 
 import androidx.annotation.AnyThread;
 
 import com.android.internal.annotations.VisibleForTesting;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -97,7 +99,7 @@ public class CarHeadsUpNotificationQueue implements
         mQueueCallback = queuePopCallback;
         mNotificationManager = notificationManager;
         mKeyToAlertEntryMap = new HashMap<>();
-        mThrottledDisplays = new HashSet<>();
+        mThrottledDisplays = ConcurrentHashMap.newKeySet();
 
         mExpireHeadsUpWhileDriving = context.getResources().getBoolean(
                 R.bool.config_expireHeadsUpWhenDriving);
@@ -137,15 +139,16 @@ public class CarHeadsUpNotificationQueue implements
             public void onTaskMovedToFront(ActivityManager.RunningTaskInfo taskInfo)
                     throws RemoteException {
                 super.onTaskMovedToFront(taskInfo);
-                if (taskInfo.baseActivity == null) {
+                if (taskInfo.baseActivity == null
+                        || taskInfo.displayId == Display.INVALID_DISPLAY) {
                     return;
                 }
                 if (mPackagesToThrottleHeadsUp.contains(taskInfo.baseActivity.getPackageName())) {
-                    mThrottledDisplays.add(taskInfo.displayAreaFeatureId);
+                    mThrottledDisplays.add(taskInfo.displayId);
                     return;
                 }
 
-                if (mThrottledDisplays.remove(taskInfo.displayAreaFeatureId)) {
+                if (mThrottledDisplays.remove(taskInfo.displayId)) {
                     scheduleCallback(mHeadsUpDelayDuration);
                 }
 
@@ -168,10 +171,12 @@ public class CarHeadsUpNotificationQueue implements
             mQueueCallback.showAsHeadsUp(alertEntry);
             return;
         }
-        boolean headsUpExistsInQueue = mKeyToAlertEntryMap.containsKey(alertEntry.getKey());
-        mKeyToAlertEntryMap.put(alertEntry.getKey(), alertEntry);
-        if (!headsUpExistsInQueue) {
-            mPriorityQueue.add(alertEntry.getKey());
+        synchronized (mPriorityQueue) {
+            boolean headsUpExistsInQueue = mKeyToAlertEntryMap.containsKey(alertEntry.getKey());
+            mKeyToAlertEntryMap.put(alertEntry.getKey(), alertEntry);
+            if (!headsUpExistsInQueue) {
+                mPriorityQueue.add(alertEntry.getKey());
+            }
         }
         scheduleCallback(/* delay= */ 0);
     }
@@ -180,8 +185,10 @@ public class CarHeadsUpNotificationQueue implements
      * Removes the {@link AlertEntry} from the queue if present.
      */
     public boolean removeFromQueue(AlertEntry alertEntry) {
-        mKeyToAlertEntryMap.remove(alertEntry.getKey());
-        return mPriorityQueue.remove(alertEntry.getKey());
+        synchronized (mPriorityQueue) {
+            mKeyToAlertEntryMap.remove(alertEntry.getKey());
+            return mPriorityQueue.remove(alertEntry.getKey());
+        }
     }
 
     /**
@@ -194,12 +201,17 @@ public class CarHeadsUpNotificationQueue implements
         if (mDismissHeadsUpWhenNotificationCenterOpens) {
             mQueueCallback.getActiveHeadsUpNotifications().forEach(mQueueCallback::dismissHeadsUp);
         }
-        while (!mPriorityQueue.isEmpty()) {
-            String key = mPriorityQueue.poll();
-            if (mKeyToAlertEntryMap.containsKey(key)) {
-                mQueueCallback.removedFromHeadsUpQueue(mKeyToAlertEntryMap.get(key));
-                mKeyToAlertEntryMap.remove(key);
+        List<AlertEntry> removedEntries = new ArrayList<>();
+        synchronized (mPriorityQueue) {
+            while (!mPriorityQueue.isEmpty()) {
+                String key = mPriorityQueue.poll();
+                if (mKeyToAlertEntryMap.containsKey(key)) {
+                    removedEntries.add(mKeyToAlertEntryMap.remove(key));
+                }
             }
+        }
+        for (AlertEntry entry : removedEntries) {
+            mQueueCallback.removedFromHeadsUpQueue(entry);
         }
         mIsOngoingHeadsUpFlush = false;
     }
@@ -229,51 +241,65 @@ public class CarHeadsUpNotificationQueue implements
      */
     @VisibleForTesting
     void triggerCallback() {
-        if (!canShowHeadsUp()) {
-            return;
-        }
+        AlertEntry alertEntry = null;
+        List<AlertEntry> removedExpiredEntries = new ArrayList<>();
+        Notification expiredUserNotification = null;
 
-        AlertEntry alertEntry;
-        do {
-            if (mPriorityQueue.isEmpty()) {
-                if (mAreNotificationsExpired) {
-                    mAreNotificationsExpired = false;
-                    mNotificationManager.notifyAsUser(TAG, NOTIFICATION_ID,
-                            getUserNotificationForExpiredHun(),
-                            UserHandle.of(NotificationUtils.getCurrentUser(mContext)));
-                    mCancelInternalNotificationOnStateChange = true;
-                }
+        synchronized (mPriorityQueue) {
+            if (!canShowHeadsUp()) {
                 return;
             }
-            String key = mPriorityQueue.poll();
-            alertEntry = mKeyToAlertEntryMap.get(key);
-            mKeyToAlertEntryMap.remove(key);
 
-            if (alertEntry == null) {
-                continue;
-            }
+            do {
+                if (mPriorityQueue.isEmpty()) {
+                    if (mAreNotificationsExpired) {
+                        mAreNotificationsExpired = false;
+                        expiredUserNotification = getUserNotificationForExpiredHun();
+                        mCancelInternalNotificationOnStateChange = true;
+                    }
+                    break;
+                }
+                String key = mPriorityQueue.poll();
+                alertEntry = mKeyToAlertEntryMap.remove(key);
 
-            long timeElapsed = mClock.millis() - alertEntry.getPostTime();
-            boolean isExpired = (mIsActiveUxRestriction && mExpireHeadsUpWhileDriving
-                    && mNotificationExpirationTimeFromQueueWhenDriving < timeElapsed) || (
-                    !mIsActiveUxRestriction && mExpireHeadsUpWhileParked
-                            && mNotificationExpirationTimeFromQueueWhenParked < timeElapsed);
+                if (alertEntry == null) {
+                    continue;
+                }
 
-            if (isExpired && !CATEGORY_HUN_QUEUE_INTERNAL.equals(
-                    alertEntry.getNotification().category)) {
-                mAreNotificationsExpired = true;
-                mQueueCallback.removedFromHeadsUpQueue(alertEntry);
-                alertEntry = null;
-            }
-        } while (alertEntry == null);
-        mQueueCallback.showAsHeadsUp(alertEntry);
+                long timeElapsed = mClock.millis() - alertEntry.getPostTime();
+                boolean isExpired = (mIsActiveUxRestriction && mExpireHeadsUpWhileDriving
+                        && mNotificationExpirationTimeFromQueueWhenDriving < timeElapsed) || (
+                        !mIsActiveUxRestriction && mExpireHeadsUpWhileParked
+                                && mNotificationExpirationTimeFromQueueWhenParked < timeElapsed);
+
+                if (isExpired && !CATEGORY_HUN_QUEUE_INTERNAL.equals(
+                        alertEntry.getNotification().category)) {
+                    mAreNotificationsExpired = true;
+                    removedExpiredEntries.add(alertEntry);
+                    alertEntry = null;
+                }
+            } while (alertEntry == null);
+        }
+
+        for (AlertEntry expired : removedExpiredEntries) {
+            mQueueCallback.removedFromHeadsUpQueue(expired);
+        }
+        if (expiredUserNotification != null) {
+            mNotificationManager.notifyAsUser(TAG, NOTIFICATION_ID,
+                    expiredUserNotification,
+                    UserHandle.of(NotificationUtils.getCurrentUser(mContext)));
+        } else if (alertEntry != null) {
+            mQueueCallback.showAsHeadsUp(alertEntry);
+        }
     }
 
     private boolean canShowHeadsUp() {
-        return mQueueCallback.getActiveHeadsUpNotifications().isEmpty()
-                && mThrottledDisplays.isEmpty()
-                && !mIsOngoingHeadsUpFlush
-                && !mPriorityQueue.isEmpty();
+        synchronized (mPriorityQueue) {
+            return mQueueCallback.getActiveHeadsUpNotifications().isEmpty()
+                    && mThrottledDisplays.isEmpty()
+                    && !mIsOngoingHeadsUpFlush
+                    && !mPriorityQueue.isEmpty();
+        }
     }
 
     /**
@@ -335,8 +361,10 @@ public class CarHeadsUpNotificationQueue implements
      * Clears all local cached variables and cancels scheduled executor tasks.
      */
     public void clearCache() {
-        mPriorityQueue.clear();
-        mKeyToAlertEntryMap.clear();
+        synchronized (mPriorityQueue) {
+            mPriorityQueue.clear();
+            mKeyToAlertEntryMap.clear();
+        }
         mThrottledDisplays.clear();
         if (mScheduledFuture != null) {
             mScheduledFuture.cancel(/* mayInterruptIfRunning= */ true);
@@ -427,8 +455,10 @@ public class CarHeadsUpNotificationQueue implements
 
     @VisibleForTesting
     void addToPriorityQueue(AlertEntry alertEntry) {
-        mKeyToAlertEntryMap.put(alertEntry.getKey(), alertEntry);
-        mPriorityQueue.add(alertEntry.getKey());
+        synchronized (mPriorityQueue) {
+            mKeyToAlertEntryMap.put(alertEntry.getKey(), alertEntry);
+            mPriorityQueue.add(alertEntry.getKey());
+        }
     }
 
     @VisibleForTesting

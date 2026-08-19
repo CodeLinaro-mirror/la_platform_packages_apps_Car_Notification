@@ -41,6 +41,7 @@ import android.os.UserHandle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.testing.TestableContext;
+import android.view.Display;
 
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -547,7 +548,7 @@ public class CarHeadsUpNotificationQueueTest {
         when(mCarHeadsUpNotificationQueueCallback.getActiveHeadsUpNotifications()).thenReturn(
                 new ArrayList<>());
         ActivityManager.RunningTaskInfo mockRunningTaskInfo =
-                generateRunningTaskInfo(PKG_1, /* displayAreaFeatureId= */ 111);
+                generateRunningTaskInfo(PKG_1, /* displayId= */ 111);
 
         mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo);
         mCarHeadsUpNotificationQueue.triggerCallback();
@@ -570,7 +571,7 @@ public class CarHeadsUpNotificationQueueTest {
         when(mCarHeadsUpNotificationQueueCallback.getActiveHeadsUpNotifications()).thenReturn(
                 new ArrayList<>());
         ActivityManager.RunningTaskInfo mockRunningTaskInfo =
-                generateRunningTaskInfo(PKG_2, /* displayAreaFeatureId= */ 111);
+                generateRunningTaskInfo(PKG_2, /* displayId= */ 111);
 
         mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo);
         mCarHeadsUpNotificationQueue.triggerCallback();
@@ -594,9 +595,9 @@ public class CarHeadsUpNotificationQueueTest {
         when(mCarHeadsUpNotificationQueueCallback.getActiveHeadsUpNotifications()).thenReturn(
                 new ArrayList<>());
         ActivityManager.RunningTaskInfo mockRunningTaskInfo_AllowlistPkg =
-                generateRunningTaskInfo(PKG_1, /* displayAreaFeatureId= */ 111);
+                generateRunningTaskInfo(PKG_1, /* displayId= */ 111);
         ActivityManager.RunningTaskInfo mockRunningTaskInfo_nonAllowlistPkg =
-                generateRunningTaskInfo(PKG_2, /* displayAreaFeatureId= */ 111);
+                generateRunningTaskInfo(PKG_2, /* displayId= */ 111);
 
         mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo_AllowlistPkg);
         mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo_nonAllowlistPkg);
@@ -620,9 +621,9 @@ public class CarHeadsUpNotificationQueueTest {
         when(mCarHeadsUpNotificationQueueCallback.getActiveHeadsUpNotifications()).thenReturn(
                 new ArrayList<>());
         ActivityManager.RunningTaskInfo mockRunningTaskInfo_nonAllowlistPkg_1 =
-                generateRunningTaskInfo(PKG_2, /* displayAreaFeatureId= */ 111);
+                generateRunningTaskInfo(PKG_2, /* displayId= */ 111);
         ActivityManager.RunningTaskInfo mockRunningTaskInfo_nonAllowlistPkg_2 =
-                generateRunningTaskInfo(PKG_3, /* displayAreaFeatureId= */ 111);
+                generateRunningTaskInfo(PKG_3, /* displayId= */ 111);
 
         mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo_nonAllowlistPkg_1);
         mTaskStackListenerArg.getValue().onTaskMovedToFront(mockRunningTaskInfo_nonAllowlistPkg_2);
@@ -1001,19 +1002,133 @@ public class CarHeadsUpNotificationQueueTest {
             notificationBuilder.setFullScreenIntent(mock(PendingIntent.class),
                     /* highPriority= */ true);
         }
-        when(sbn.getNotification()).thenReturn(notificationBuilder.build());
+        Notification notification = notificationBuilder.build();
+        when(sbn.getNotification()).thenReturn(notification);
         when(sbn.getKey()).thenReturn(key);
         return sbn;
     }
 
     private ActivityManager.RunningTaskInfo generateRunningTaskInfo(String pkg,
-            int displayAreaFeatureId) {
+            int displayId) {
         ComponentName componentName = mock(ComponentName.class);
         when(componentName.getPackageName()).thenReturn(pkg);
         ActivityManager.RunningTaskInfo mockRunningTaskInfo = mock(
                 ActivityManager.RunningTaskInfo.class);
         mockRunningTaskInfo.baseActivity = componentName;
-        mockRunningTaskInfo.displayAreaFeatureId = displayAreaFeatureId;
+        mockRunningTaskInfo.displayId = displayId;
         return mockRunningTaskInfo;
+    }
+
+    @Test
+    public void onTaskMovedToFront_throttlesAndClearsByDisplayId() throws RemoteException {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.bool.config_expireHeadsUpWhenParked, /* value= */ false);
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_throttled_foreground_packages, /* value= */ new String[]{PKG_1});
+        mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
+        verify(mActivityTaskManager).registerTaskStackListener(mTaskStackListenerArg.capture());
+        AlertEntry alertEntry1 = new AlertEntry(generateMockStatusBarNotification(
+                "key1", "msg"), /* postTime= */ 1000);
+        mCarHeadsUpNotificationQueue.addToPriorityQueue(alertEntry1);
+        when(mCarHeadsUpNotificationQueueCallback.getActiveHeadsUpNotifications()).thenReturn(
+                new ArrayList<>());
+
+        int displayId1 = 1;
+        int displayId2 = 2;
+        ActivityManager.RunningTaskInfo taskInfoThrottledDisplay1 =
+                generateRunningTaskInfo(PKG_1, displayId1);
+        ActivityManager.RunningTaskInfo taskInfoNonThrottledDisplay2 =
+                generateRunningTaskInfo(PKG_2, displayId2);
+        ActivityManager.RunningTaskInfo taskInfoNonThrottledDisplay1 =
+                generateRunningTaskInfo(PKG_2, displayId1);
+
+        // Allowlisted package moves to front on display 1 -> throttles display 1
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(taskInfoThrottledDisplay1);
+
+        // Non-allowlisted package moves to front on display 2 (which was never throttled)
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(taskInfoNonThrottledDisplay2);
+        verify(mScheduledExecutorService, never()).schedule(any(Runnable.class), anyLong(),
+                any(TimeUnit.class));
+
+        // Non-allowlisted package moves to front on display 1 -> unthrottles display 1
+        // and schedules callback
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(taskInfoNonThrottledDisplay1);
+        verify(mScheduledExecutorService).schedule(any(Runnable.class), anyLong(),
+                any(TimeUnit.class));
+    }
+
+    @Test
+    public void onTaskMovedToFront_multipleDisplays_tracksThrottledStatePerDisplay()
+            throws RemoteException {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.bool.config_expireHeadsUpWhenParked, /* value= */ false);
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_throttled_foreground_packages, /* value= */ new String[]{PKG_1});
+        mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
+        verify(mActivityTaskManager).registerTaskStackListener(mTaskStackListenerArg.capture());
+
+        int displayId1 = 1;
+        int displayId2 = 2;
+        ActivityManager.RunningTaskInfo throttledTaskDisplay1 =
+                generateRunningTaskInfo(PKG_1, displayId1);
+        ActivityManager.RunningTaskInfo throttledTaskDisplay2 =
+                generateRunningTaskInfo(PKG_1, displayId2);
+        ActivityManager.RunningTaskInfo unthrottledTaskDisplay1 =
+                generateRunningTaskInfo(PKG_2, displayId1);
+        ActivityManager.RunningTaskInfo unthrottledTaskDisplay2 =
+                generateRunningTaskInfo(PKG_2, displayId2);
+
+        AlertEntry alertEntry1 = new AlertEntry(generateMockStatusBarNotification(
+                "key1", "msg"), /* postTime= */ 1000);
+        mCarHeadsUpNotificationQueue.addToPriorityQueue(alertEntry1);
+        when(mCarHeadsUpNotificationQueueCallback.getActiveHeadsUpNotifications()).thenReturn(
+                new ArrayList<>());
+
+        // Throttle display 1 and display 2
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(throttledTaskDisplay1);
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(throttledTaskDisplay2);
+
+        // Unthrottle display 1 only -> callback not scheduled, display 2 remains throttled
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(unthrottledTaskDisplay1);
+        verify(mScheduledExecutorService, never()).schedule(any(Runnable.class), anyLong(),
+                any(TimeUnit.class));
+
+        // When triggerCallback runs while display 2 is still throttled, HUN should not show
+        mCarHeadsUpNotificationQueue.triggerCallback();
+        verify(mCarHeadsUpNotificationQueueCallback, never()).showAsHeadsUp(any(AlertEntry.class));
+
+        // Now unthrottle display 2 -> callback is scheduled and triggerCallback will show the HUN
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(unthrottledTaskDisplay2);
+        verify(mScheduledExecutorService).schedule(any(Runnable.class), anyLong(),
+                any(TimeUnit.class));
+        mCarHeadsUpNotificationQueue.triggerCallback();
+        verify(mCarHeadsUpNotificationQueueCallback).showAsHeadsUp(mAlertEntryArg.capture());
+        assertThat(mAlertEntryArg.getValue().getKey()).isEqualTo("key1");
+    }
+
+    @Test
+    public void onTaskMovedToFront_invalidDisplay_doesNotThrottle() throws RemoteException {
+        mContext.getOrCreateTestableResources().addOverride(
+                R.bool.config_expireHeadsUpWhenParked, /* value= */ false);
+        mContext.getOrCreateTestableResources().addOverride(
+                R.array.headsup_throttled_foreground_packages, /* value= */ new String[]{PKG_1});
+        mCarHeadsUpNotificationQueue = createCarHeadsUpNotificationQueue();
+        verify(mActivityTaskManager).registerTaskStackListener(mTaskStackListenerArg.capture());
+        AlertEntry alertEntry1 = new AlertEntry(generateMockStatusBarNotification(
+                "key1", "msg"), /* postTime= */ 1000);
+        mCarHeadsUpNotificationQueue.addToPriorityQueue(alertEntry1);
+        when(mCarHeadsUpNotificationQueueCallback.getActiveHeadsUpNotifications()).thenReturn(
+                new ArrayList<>());
+
+        ActivityManager.RunningTaskInfo taskInfoInvalidDisplay =
+                generateRunningTaskInfo(PKG_1, Display.INVALID_DISPLAY);
+
+        // Task moved to front with INVALID_DISPLAY -> ignored, should not throttle
+        mTaskStackListenerArg.getValue().onTaskMovedToFront(taskInfoInvalidDisplay);
+
+        // Now trigger callback -> HUN should still be able to show since not throttled
+        mCarHeadsUpNotificationQueue.triggerCallback();
+        verify(mCarHeadsUpNotificationQueueCallback).showAsHeadsUp(mAlertEntryArg.capture());
+        assertThat(mAlertEntryArg.getValue().getKey()).isEqualTo("key1");
     }
 }

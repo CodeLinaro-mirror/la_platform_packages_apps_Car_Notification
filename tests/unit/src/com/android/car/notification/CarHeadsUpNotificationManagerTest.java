@@ -258,8 +258,6 @@ public class CarHeadsUpNotificationManagerTest {
         mHeadsUpStates = new ArrayList<>();
 
         createCarHeadsUpNotificationManager();
-
-        verify(mCarHeadsUpNotificationContainer).getAnimationHelper();
     }
 
     @Test
@@ -1028,5 +1026,80 @@ public class CarHeadsUpNotificationManagerTest {
     public void getDirectionMask_gravityEnd_rtl_returnsUpLeft() {
         int mask = mManager.getDirectionMask(Gravity.END, View.LAYOUT_DIRECTION_RTL);
         assertThat(mask).isEqualTo(SWIPE_UP | SWIPE_LEFT);
+    }
+
+    @Test
+    public void showHun_queriesAnimationHelperDynamicallyOnGlobalLayout()
+            throws PackageManager.NameNotFoundException {
+        Looper.prepare();
+        createCarHeadsUpNotificationManager();
+        setPackageInfo(PKG_1, /* isSystem= */ false, /* isSignedWithPlatformKey= */ false);
+
+        HeadsUpNotificationAnimationHelper mockAnimationHelper =
+                mock(HeadsUpNotificationAnimationHelper.class);
+        when(mCarHeadsUpNotificationContainer.getAnimationHelper()).thenReturn(mockAnimationHelper);
+        when(mockAnimationHelper.getAnimateInAnimator(any(), any())).thenReturn(mAnimatorSet);
+
+        mManager.showHunImmediately(mAlertEntryMessageHeadsUp);
+
+        View notificationView = mManager.getActiveHeadsUpNotifications()
+                .get(mAlertEntryMessageHeadsUp.getKey()).getNotificationView();
+        notificationView.getViewTreeObserver().dispatchOnGlobalLayout();
+
+        verify(mCarHeadsUpNotificationContainer).getAnimationHelper();
+        verify(mockAnimationHelper).resetHUNPosition(notificationView);
+        verify(mockAnimationHelper).getAnimateInAnimator(mContext, notificationView);
+        verify(mAnimatorSet).start();
+    }
+
+    @Test
+    public void dismissHun_queriesAnimationHelperDynamically()
+            throws PackageManager.NameNotFoundException {
+        Looper.prepare();
+        createCarHeadsUpNotificationManager();
+        setPackageInfo(PKG_1, /* isSystem= */ false, /* isSignedWithPlatformKey= */ false);
+
+        HeadsUpEntry headsUpEntry = createMockHeadsUpEntry(mAlertEntryMessageHeadsUp.getKey());
+        when(headsUpEntry.getNotification()).thenReturn(
+                mAlertEntryMessageHeadsUp.getNotification());
+        View mockView = headsUpEntry.getNotificationView();
+        mManager.addActiveHeadsUpNotification(headsUpEntry);
+
+        HeadsUpNotificationAnimationHelper mockAnimationHelper =
+                mock(HeadsUpNotificationAnimationHelper.class);
+        when(mCarHeadsUpNotificationContainer.getAnimationHelper()).thenReturn(mockAnimationHelper);
+        when(mockAnimationHelper.getAnimateOutAnimator(any(), any())).thenReturn(mAnimatorSet);
+
+        mManager.getCarHeadsUpNotificationQueueCallback().dismissHeadsUp(mAlertEntryMessageHeadsUp);
+
+        verify(mCarHeadsUpNotificationContainer).getAnimationHelper();
+        verify(mockAnimationHelper).getAnimateOutAnimator(mContext, mockView);
+        verify(mAnimatorSet).start();
+    }
+
+    @Test
+    public void dismissHun_usesUpdatedAnimationHelperWhenContainerConfigChanges()
+            throws PackageManager.NameNotFoundException {
+        Looper.prepare();
+        createCarHeadsUpNotificationManager();
+        setPackageInfo(PKG_1, /* isSystem= */ false, /* isSignedWithPlatformKey= */ false);
+
+        HeadsUpEntry headsUpEntry = createMockHeadsUpEntry(mAlertEntryMessageHeadsUp.getKey());
+        when(headsUpEntry.getNotification()).thenReturn(
+                mAlertEntryMessageHeadsUp.getNotification());
+        View mockView = headsUpEntry.getNotificationView();
+        mManager.addActiveHeadsUpNotification(headsUpEntry);
+
+        HeadsUpNotificationAnimationHelper bottomAnimationHelper =
+                mock(HeadsUpNotificationAnimationHelper.class);
+        when(mCarHeadsUpNotificationContainer.getAnimationHelper())
+                .thenReturn(bottomAnimationHelper);
+        when(bottomAnimationHelper.getAnimateOutAnimator(any(), any())).thenReturn(mAnimatorSet);
+
+        mManager.getCarHeadsUpNotificationQueueCallback().dismissHeadsUp(
+                mAlertEntryMessageHeadsUp);
+
+        verify(mCarHeadsUpNotificationContainer).getAnimationHelper();
+        verify(bottomAnimationHelper).getAnimateOutAnimator(mContext, mockView);
     }
 }

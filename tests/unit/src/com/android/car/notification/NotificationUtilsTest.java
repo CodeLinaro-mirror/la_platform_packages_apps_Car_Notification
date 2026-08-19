@@ -20,7 +20,9 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.app.ActivityManager;
@@ -86,6 +88,7 @@ public class NotificationUtilsTest {
                 .startMocking();
         when(mStatusBarNotification.getKey()).thenReturn("TEST_KEY");
         when(mStatusBarNotification.getPackageName()).thenReturn("TEST_PACKAGE_NAME");
+        when(mStatusBarNotification.getUser()).thenReturn(UserHandle.of(10));
         mAlertEntry = new AlertEntry(mStatusBarNotification);
         mContext.setMockPackageManager(mPackageManager);
         mContext.addMockSystemService(UserManager.class, mUserManager);
@@ -495,5 +498,63 @@ public class NotificationUtilsTest {
         packageInfo.applicationInfo = applicationInfo;
         when(mPackageManager.getPackageInfoAsUser(anyString(), anyInt(), anyInt())).thenReturn(
                 packageInfo);
+    }
+
+    @Test
+    public void isSystemPrivilegedOrPlatformKey_usesNotificationUserIdentifier()
+            throws PackageManager.NameNotFoundException {
+        int notifUserId = 12;
+        when(mStatusBarNotification.getUser()).thenReturn(UserHandle.of(notifUserId));
+        setApplicationInfo(/* signedWithPlatformKey= */ false, /* isSystemApp= */ true,
+                /* isPrivilegedApp= */ true);
+
+        boolean result = NotificationUtils.isSystemPrivilegedOrPlatformKey(mContext, mAlertEntry);
+
+        assertThat(result).isTrue();
+        verify(mPackageManager).getPackageInfoAsUser(eq("TEST_PACKAGE_NAME"), eq(0),
+                eq(notifUserId));
+    }
+
+    @Test
+    public void isSystemOrPlatformKey_usesNotificationUserIdentifier()
+            throws PackageManager.NameNotFoundException {
+        int notifUserId = 15;
+        when(mStatusBarNotification.getUser()).thenReturn(UserHandle.of(notifUserId));
+        setApplicationInfo(/* signedWithPlatformKey= */ true, /* isSystemApp= */ false,
+                /* isPrivilegedApp= */ false);
+
+        boolean result = NotificationUtils.isSystemOrPlatformKey(mContext, mAlertEntry);
+
+        assertThat(result).isTrue();
+        verify(mPackageManager).getPackageInfoAsUser(eq("TEST_PACKAGE_NAME"), eq(0),
+                eq(notifUserId));
+    }
+
+    @Test
+    public void isSystemOrPlatformKey_userAll_normalizesToUserSystem()
+            throws PackageManager.NameNotFoundException {
+        when(mStatusBarNotification.getUser()).thenReturn(UserHandle.ALL);
+        setApplicationInfo(/* signedWithPlatformKey= */ true, /* isSystemApp= */ false,
+                /* isPrivilegedApp= */ false);
+
+        boolean result = NotificationUtils.isSystemOrPlatformKey(mContext, mAlertEntry);
+
+        assertThat(result).isTrue();
+        verify(mPackageManager).getPackageInfoAsUser(eq("TEST_PACKAGE_NAME"), eq(0),
+                eq(UserHandle.USER_SYSTEM));
+    }
+
+    @Test
+    public void isSystemOrPlatformKey_userNull_fallsBackToCurrentUser()
+            throws PackageManager.NameNotFoundException {
+        when(mStatusBarNotification.getUser()).thenReturn(null);
+        setApplicationInfo(/* signedWithPlatformKey= */ true, /* isSystemApp= */ false,
+                /* isPrivilegedApp= */ false);
+
+        boolean result = NotificationUtils.isSystemOrPlatformKey(mContext, mAlertEntry);
+
+        assertThat(result).isTrue();
+        verify(mPackageManager).getPackageInfoAsUser(eq("TEST_PACKAGE_NAME"), eq(0),
+                eq(ActivityManager.getCurrentUser()));
     }
 }
