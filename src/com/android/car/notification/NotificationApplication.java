@@ -18,6 +18,7 @@ package com.android.car.notification;
 
 import android.app.Application;
 import android.car.Car;
+import android.car.drivingstate.CarUxRestrictions;
 import android.car.drivingstate.CarUxRestrictionsManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -53,8 +54,16 @@ public class NotificationApplication extends Application {
                         .setCarUxRestrictionsManager(carUxRestrictionsManager);
                 PreprocessingManager preprocessingManager = PreprocessingManager.getInstance(
                         getApplicationContext());
-                preprocessingManager
-                        .setCarUxRestrictionManagerWrapper(mCarUxRestrictionManagerWrapper);
+                mCarUxRestrictionManagerWrapper.setPreprocessingManager(preprocessingManager);
+                try {
+                    CarUxRestrictions restrictions =
+                            mCarUxRestrictionManagerWrapper.getCurrentCarUxRestrictions();
+                    preprocessingManager.onUxRestrictionsChanged(restrictions);
+                } catch (RuntimeException e) {
+                    Log.e(TAG, "Failed to get UxRestrictions ", e);
+                    preprocessingManager.onUxRestrictionsChanged(null);
+                }
+
             } catch (RuntimeException e) {
                 Log.e(TAG, "Car not connected in CarConnectionListener", e);
             }

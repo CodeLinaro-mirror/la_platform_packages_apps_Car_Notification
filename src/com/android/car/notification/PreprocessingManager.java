@@ -26,6 +26,7 @@ import static com.android.systemui.car.Flags.promotedNotifications;
 import android.annotation.Nullable;
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.car.drivingstate.CarUxRestrictions;
 import android.car.drivingstate.CarUxRestrictionsManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -810,17 +811,17 @@ public class PreprocessingManager {
         return mOldNotifications;
     }
 
-    public void setCarUxRestrictionManagerWrapper(CarUxRestrictionManagerWrapper manager) {
-        try {
-            if (manager == null || manager.getCurrentCarUxRestrictions() == null) {
-                return;
-            }
-            mMaxStringLength =
-                    manager.getCurrentCarUxRestrictions().getMaxRestrictedStringLength();
-        } catch (RuntimeException e) {
+    /**
+     * Called when the ux restriction state changes.
+     */
+    public void onUxRestrictionsChanged(@Nullable CarUxRestrictions restrictions) {
+        if (restrictions == null) {
             mMaxStringLength = Integer.MAX_VALUE;
-            Log.e(TAG, "Failed to get UxRestrictions thus running unrestricted", e);
+            Log.w(TAG, "Null UxRestrictions thus running unrestricted");
+            return;
         }
+        mMaxStringLength =
+                restrictions.getMaxRestrictedStringLength();
     }
 
     @VisibleForTesting

@@ -37,6 +37,7 @@ public class CarUxRestrictionManagerWrapper implements OnUxRestrictionsChangedLi
     private CarNotificationView mCarNotificationView;
     private CarHeadsUpNotificationManager mCarHeadsUpNotificationManager;
     private CarUxRestrictionsManager mCarUxRestrictionsManager;
+    private PreprocessingManager mPreprocessingManager;
 
     /**
      * Forwards state change to {@link CarHeadsUpNotificationManager} and
@@ -54,6 +55,9 @@ public class CarUxRestrictionManagerWrapper implements OnUxRestrictionsChangedLi
         }
         if (mCarNotificationView != null) {
             mCarNotificationView.onUxRestrictionsChanged(restrictionInfo);
+        }
+        if (mPreprocessingManager != null) {
+            mPreprocessingManager.onUxRestrictionsChanged(restrictionInfo);
         }
     }
 
@@ -75,6 +79,13 @@ public class CarUxRestrictionManagerWrapper implements OnUxRestrictionsChangedLi
     public void setCarHeadsUpNotificationManager(
             CarHeadsUpNotificationManager carHeadsUpNotificationManager) {
         mCarHeadsUpNotificationManager = carHeadsUpNotificationManager;
+    }
+
+    /**
+     * Set the {@link PreprocessingManager} that should be notified on ux restriction state changes
+     */
+    public void setPreprocessingManager(PreprocessingManager preprocessingManager) {
+        mPreprocessingManager = preprocessingManager;
     }
 
     /**
