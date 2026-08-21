@@ -234,10 +234,16 @@ public class NotificationUtils {
             StatusBarNotification statusBarNotification) {
         PackageManager packageManager = context.getPackageManager();
         PackageInfo packageInfo = null;
+        int userId = statusBarNotification.getUser() != null
+                ? statusBarNotification.getUser().getIdentifier()
+                : ActivityManager.getCurrentUser();
+        if (userId < 0) {
+            userId = UserHandle.USER_SYSTEM;
+        }
         try {
             packageInfo = packageManager.getPackageInfoAsUser(
                     statusBarNotification.getPackageName(), /* flags= */ 0,
-                    ActivityManager.getCurrentUser());
+                    userId);
         } catch (PackageManager.NameNotFoundException ex) {
             Log.e(TAG, "package not found: " + statusBarNotification.getPackageName());
         }
