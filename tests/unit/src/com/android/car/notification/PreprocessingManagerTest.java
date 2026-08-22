@@ -136,8 +136,6 @@ public class PreprocessingManagerTest {
     @Mock
     private CarUxRestrictions mCarUxRestrictions;
     @Mock
-    private CarUxRestrictionManagerWrapper mCarUxRestrictionManagerWrapper;
-    @Mock
     private PreprocessingManager.CallStateListener mCallStateListener1;
     @Mock
     private PreprocessingManager.CallStateListener mCallStateListener2;
@@ -312,9 +310,7 @@ public class PreprocessingManagerTest {
     @Test
     public void onOptimizeForDriving_alertEntryHasNonMessageNotification_trimsNotificationTexts() {
         when(mCarUxRestrictions.getMaxRestrictedStringLength()).thenReturn(MAX_STRING_LENGTH);
-        when(mCarUxRestrictionManagerWrapper.getCurrentCarUxRestrictions())
-                .thenReturn(mCarUxRestrictions);
-        mPreprocessingManager.setCarUxRestrictionManagerWrapper(mCarUxRestrictionManagerWrapper);
+        mPreprocessingManager.onUxRestrictionsChanged(mCarUxRestrictions);
 
         Notification nonMessageNotification = generateNotification(/* isForeground= */ true,
                 /* isNavigation= */ true, /* isGroupSummary= */ true, /* isProgress= */ false);
@@ -349,9 +345,7 @@ public class PreprocessingManagerTest {
     @Test
     public void onOptimizeForDriving_alertEntryHasMessageNotification_doesNotTrimMessageTexts() {
         when(mCarUxRestrictions.getMaxRestrictedStringLength()).thenReturn(MAX_STRING_LENGTH);
-        when(mCarUxRestrictionManagerWrapper.getCurrentCarUxRestrictions())
-                .thenReturn(mCarUxRestrictions);
-        mPreprocessingManager.setCarUxRestrictionManagerWrapper(mCarUxRestrictionManagerWrapper);
+        mPreprocessingManager.onUxRestrictionsChanged(mCarUxRestrictions);
 
         Notification messageNotification = generateNotification(/* isForeground= */ true,
                 /* isNavigation= */ true, /* isGroupSummary= */ true, /* isProgress= */ false);

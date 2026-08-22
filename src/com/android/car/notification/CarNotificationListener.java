@@ -17,6 +17,7 @@ package com.android.car.notification;
 
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.car.drivingstate.CarUxRestrictions;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -98,8 +99,16 @@ public class CarNotificationListener extends NotificationListenerService impleme
 
             carUxRestrictionManagerWrapper.setCarHeadsUpNotificationManager(
                     carHeadsUpNotificationManager);
-            PreprocessingManager.getInstance(context).setCarUxRestrictionManagerWrapper(
-                    carUxRestrictionManagerWrapper);
+            PreprocessingManager preprocessingManager = PreprocessingManager.getInstance(context);
+            carUxRestrictionManagerWrapper.setPreprocessingManager(preprocessingManager);
+            try {
+                CarUxRestrictions restrictions =
+                        carUxRestrictionManagerWrapper.getCurrentCarUxRestrictions();
+                preprocessingManager.onUxRestrictionsChanged(restrictions);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Failed to get UxRestrictions ", e);
+                preprocessingManager.onUxRestrictionsChanged(null);
+            }
 
             registerAsSystemService(context,
                     new ComponentName(context.getPackageName(), getClass().getCanonicalName()),
