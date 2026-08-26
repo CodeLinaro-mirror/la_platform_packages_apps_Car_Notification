@@ -205,7 +205,7 @@ public class CarNotificationBodyView extends RelativeLayout {
 
         // optional field: time
         if (mTimeView != null) {
-            if (when != null && !mIsHeadsUp) {
+            if (when != null && when > 0 && !mIsHeadsUp) {
                 mTimeView.setVisibility(View.VISIBLE);
                 mTimeView.setTime(when);
             } else {

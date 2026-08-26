@@ -179,11 +179,15 @@ public class CarNotificationHeaderView extends LinearLayout {
         }
 
         // Optional field: time
-        if (notification.showsTime()) {
+        if (notification.showsTime() && notification.when > 0) {
             stringBuilder.append(mSeparatorText);
             if (mTimeView != null) {
                 mTimeView.setVisibility(View.VISIBLE);
                 mTimeView.setTime(notification.when);
+            }
+        } else {
+            if (mTimeView != null) {
+                mTimeView.setVisibility(View.GONE);
             }
         }
 
