@@ -187,7 +187,7 @@ public class NotificationUtils {
     public static boolean isVisibleBackgroundUser(Context context) {
         UserManager userManager = context.getSystemService(UserManager.class);
         UserHandle processUser = Process.myUserHandle();
-        return userManager.isVisibleBackgroundUsersSupported()
+        return userManager.isVisibleBackgroundFullUsersSupported()
                 && !processUser.isSystem()
                 && processUser.getIdentifier() != ActivityManager.getCurrentUser();
     }
