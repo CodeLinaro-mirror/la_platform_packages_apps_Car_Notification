@@ -16,8 +16,6 @@
 package com.android.car.notification.template;
 
 import android.annotation.ColorInt;
-import android.app.Notification;
-import android.os.Bundle;
 import android.view.View;
 
 import androidx.cardview.widget.CardView;
@@ -70,23 +68,11 @@ public class EmergencyNotificationViewHolder extends CarNotificationBaseViewHold
             boolean isHeadsUp, boolean isSeen) {
         super.bind(alertEntry, isInGroup, isHeadsUp, isSeen);
 
-        Notification notification = alertEntry.getNotification();
-
         mCardView.setCardBackgroundColor(mEmergencyBackgroundColor);
         mHeaderView.bind(alertEntry, isInGroup);
         mActionsView.bind(mClickHandlerFactory, alertEntry);
 
-        Bundle extraData = notification.extras;
-        CharSequence title = extraData.getCharSequence(Notification.EXTRA_TITLE);
-        CharSequence text = extraData.getCharSequence(Notification.EXTRA_TEXT);
-
-        mBodyView.bind(new CarNotificationBodyView.NotificationBodyParameters.Builder()
-                .setTitle(title)
-                .setContent(text)
-                .setSbn(alertEntry.getStatusBarNotification())
-                .setLargeIcon(notification.getLargeIcon())
-                .setWhen(notification.showsTime() ? notification.when : null)
-                .build());
+        mBodyView.bind(createBodyParametersBuilder(alertEntry).build());
         mBodyView.setPrimaryTextColor(mEmergencyPrimaryColor);
         mBodyView.setSecondaryTextColor(mEmergencySecondaryColor);
     }

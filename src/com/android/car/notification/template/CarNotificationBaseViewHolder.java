@@ -23,6 +23,7 @@ import android.annotation.ColorInt;
 import android.annotation.Nullable;
 import android.app.Notification;
 import android.content.Context;
+import android.os.Bundle;
 import android.view.View;
 import android.view.ViewTreeObserver;
 
@@ -480,5 +481,25 @@ public abstract class CarNotificationBaseViewHolder extends RecyclerView.ViewHol
 
     View.OnClickListener getDismissHandler(AlertEntry alertEntry) {
         return mClickHandlerFactory.getDismissHandler(alertEntry);
+    }
+
+    /**
+     * Helper to create a {@link CarNotificationBodyView.NotificationBodyParameters.Builder}
+     * pre-populated with standard title, text, sbn, largeIcon, and when timestamp.
+     */
+    protected CarNotificationBodyView.NotificationBodyParameters.Builder
+            createBodyParametersBuilder(AlertEntry alertEntry) {
+        Notification notification = alertEntry.getNotification();
+        Bundle extraData = notification.extras;
+        CharSequence title = extraData.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = extraData.getCharSequence(Notification.EXTRA_TEXT);
+
+        return new CarNotificationBodyView.NotificationBodyParameters.Builder()
+                .setTitle(title)
+                .setContent(text)
+                .setSbn(alertEntry.getStatusBarNotification())
+                .setLargeIcon(notification.getLargeIcon())
+                .setWhen(notification.showsTime() && notification.when > 0
+                        ? notification.when : null);
     }
 }

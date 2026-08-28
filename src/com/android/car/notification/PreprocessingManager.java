@@ -548,7 +548,8 @@ public class PreprocessingManager {
             boolean showWhen = false;
             long greatestTimestamp = 0;
             for (AlertEntry notification : group.getChildNotifications()) {
-                if (notification.getNotification().showsTime()) {
+                if (notification.getNotification().showsTime()
+                        && notification.getNotification().when > 0) {
                     showWhen = true;
                     greatestTimestamp = Math.max(greatestTimestamp,
                             notification.getNotification().when);

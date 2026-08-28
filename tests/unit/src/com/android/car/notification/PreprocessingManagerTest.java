@@ -672,6 +672,28 @@ public class PreprocessingManagerTest {
     }
 
     @Test
+    public void onGroup_childNotificationHasZeroWhen_groupDoesNotShowWhen() {
+        mBackgroundNotification.when = 0;
+        mForegroundNotification.when = 0;
+        mNavigationNotification.when = 0;
+
+        mBackgroundNotification.extras.putBoolean(Notification.EXTRA_SHOW_WHEN, true);
+        mForegroundNotification.extras.putBoolean(Notification.EXTRA_SHOW_WHEN, true);
+        mNavigationNotification.extras.putBoolean(Notification.EXTRA_SHOW_WHEN, true);
+
+        List<NotificationGroup> groupResult = mPreprocessingManager.group(mAlertEntries);
+
+        groupResult.forEach(group -> {
+            AlertEntry groupSummaryNotification = group.getGroupSummaryNotification();
+            if (groupSummaryNotification != null
+                    && groupSummaryNotification.getNotification() != null) {
+                assertThat(groupSummaryNotification.getNotification()
+                        .extras.getBoolean(Notification.EXTRA_SHOW_WHEN, false)).isFalse();
+            }
+        });
+    }
+
+    @Test
     public void onRank_ranksNotificationGroups() {
         setConfig(/* recentOld= */ true, /* launcherIcon= */ true, /* groupThreshold= */ 2);
         PreprocessingManager.refreshInstance();
