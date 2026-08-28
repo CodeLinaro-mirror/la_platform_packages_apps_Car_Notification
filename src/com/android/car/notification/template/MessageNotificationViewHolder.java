@@ -215,13 +215,6 @@ public class MessageNotificationViewHolder extends CarNotificationBaseViewHolder
             avatar = notification.getLargeIcon();
         }
 
-        Long when;
-        if (notification.showsTime()) {
-            when = notification.when;
-        } else {
-            when = null;
-        }
-
         Drawable groupIcon;
         if (isGroupConversation) {
             groupIcon = mGroupIcon;
@@ -231,6 +224,13 @@ public class MessageNotificationViewHolder extends CarNotificationBaseViewHolder
 
         int unshownCount = messageCount - 1;
         String unshownCountText = null;
+        CarNotificationBodyView.NotificationBodyParameters.Builder bodyParametersBuilder =
+                createBodyParametersBuilder(alertEntry)
+                        .setTitle(conversationTitle)
+                        .setContent(messageText)
+                        .setLargeIcon(avatar)
+                        .setSmallIcon(groupIcon);
+
         if (!isRestricted && !isHeadsUp && messageStyleFlag) {
             if (unshownCount > 0) {
                 unshownCountText = getContext().getResources().getQuantityString(
@@ -239,19 +239,15 @@ public class MessageNotificationViewHolder extends CarNotificationBaseViewHolder
                 unshownCountText = mSeeMoreText;
             }
 
+            Long when = (notification.showsTime() && notification.when > 0)
+                    ? notification.when : null;
             View.OnClickListener listener =
                     getCountViewOnClickListener(unshownCount, messages, isGroupConversation,
                             sbn, conversationTitle, avatar, groupIcon, when);
             mBodyView.setCountOnClickListener(listener);
         }
-        mBodyView.bind(new CarNotificationBodyView.NotificationBodyParameters.Builder()
-                .setTitle(conversationTitle)
-                .setContent(messageText)
-                .setSbn(sbn)
-                .setLargeIcon(avatar)
-                .setSmallIcon(groupIcon)
+        mBodyView.bind(bodyParametersBuilder
                 .setCountText(unshownCountText)
-                .setWhen(when)
                 .build());
     }
 

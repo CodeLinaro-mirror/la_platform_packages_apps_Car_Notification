@@ -29,6 +29,7 @@ import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.service.notification.StatusBarNotification;
+import android.view.View;
 
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -130,6 +131,20 @@ public class CarNotificationBodyViewTest {
                         .build());
 
         assertThat(mCarNotificationBodyView.getTimeView().getText()).isEqualTo(EXPECTED_WHEN);
+    }
+
+    @Test
+    public void onBind_zeroWhen_timeViewGone() {
+        mCarNotificationBodyView.bind(
+                new CarNotificationBodyView.NotificationBodyParameters.Builder()
+                        .setTitle(TEST_TITLE)
+                        .setContent(TEST_BODY)
+                        .setSbn(mMockStatusBarNotification)
+                        .setCountText(TEST_COUNT)
+                        .setWhen(0L)
+                        .build());
+
+        assertThat(mCarNotificationBodyView.getTimeView().getVisibility()).isEqualTo(View.GONE);
     }
 
     @Test

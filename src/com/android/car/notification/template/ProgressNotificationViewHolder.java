@@ -74,22 +74,11 @@ public class ProgressNotificationViewHolder extends CarNotificationBaseViewHolde
      */
     private void bindBody(AlertEntry alertEntry) {
         Notification notification = alertEntry.getNotification();
-
         Bundle extraData = notification.extras;
-        CharSequence title = extraData.getCharSequence(Notification.EXTRA_TITLE);
-        CharSequence text = extraData.getCharSequence(Notification.EXTRA_TEXT);
 
-        mBodyView.bind(
-                new CarNotificationBodyView.NotificationBodyParameters.Builder()
-                        .setTitle(title)
-                        .setContent(text)
-                        .setSbn(alertEntry.getStatusBarNotification())
-                        .setLargeIcon(notification.getLargeIcon())
-                        .setSmallIcon(notification.getSmallIcon())
-                        .setWhen(notification.showsTime() ? notification.when : null)
-                        .build()
-        );
-
+        mBodyView.bind(createBodyParametersBuilder(alertEntry)
+                .setSmallIcon(notification.getSmallIcon())
+                .build());
 
         mProgressBarView.setVisibility(View.VISIBLE);
         boolean isIndeterminate = extraData.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);

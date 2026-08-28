@@ -15,8 +15,6 @@
  */
 package com.android.car.notification.template;
 
-import android.app.Notification;
-import android.os.Bundle;
 import android.view.View;
 
 import com.android.car.notification.AlertEntry;
@@ -57,17 +55,6 @@ public class NavigationNotificationViewHolder extends CarNotificationBaseViewHol
      * Private method that binds the data to the view.
      */
     private void bindBody(AlertEntry alertEntry) {
-        Notification notification = alertEntry.getNotification();
-        Bundle extraData = notification.extras;
-        CharSequence title = extraData.getCharSequence(Notification.EXTRA_TITLE);
-        CharSequence text = extraData.getCharSequence(Notification.EXTRA_TEXT);
-
-        mBodyView.bind(new CarNotificationBodyView.NotificationBodyParameters.Builder()
-                .setTitle(title)
-                .setContent(text)
-                .setSbn(alertEntry.getStatusBarNotification())
-                .setLargeIcon(notification.getLargeIcon())
-                .setWhen(notification.showsTime() ? notification.when : null)
-                .build());
+        mBodyView.bind(createBodyParametersBuilder(alertEntry).build());
     }
 }

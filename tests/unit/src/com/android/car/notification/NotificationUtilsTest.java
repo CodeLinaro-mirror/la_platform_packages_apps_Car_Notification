@@ -271,7 +271,7 @@ public class NotificationUtilsTest {
     @Test
     public void isVisibleBackgroundUser_whenVisibleBackgroundUsersNotSupported_returnsFalse() {
         UserHandle myUserHandle = UserHandle.of(1000);
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(false);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(false);
         when(Process.myUserHandle()).thenReturn(myUserHandle);
 
         assertThat(NotificationUtils.isVisibleBackgroundUser(mContext)).isEqualTo(false);
@@ -279,7 +279,7 @@ public class NotificationUtilsTest {
 
     @Test
     public void isVisibleBackgroundUser_whenSystemUser_returnsFalse() {
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(true);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(true);
         when(Process.myUserHandle()).thenReturn(UserHandle.SYSTEM);
 
         assertThat(NotificationUtils.isVisibleBackgroundUser(mContext)).isEqualTo(false);
@@ -287,7 +287,7 @@ public class NotificationUtilsTest {
 
     @Test
     public void isVisibleBackgroundUser_whenPrimaryUser_returnsFalse() {
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(true);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(true);
         when(Process.myUserHandle()).thenReturn(UserHandle.of(ActivityManager.getCurrentUser()));
 
         assertThat(NotificationUtils.isVisibleBackgroundUser(mContext)).isEqualTo(false);
@@ -296,7 +296,7 @@ public class NotificationUtilsTest {
     @Test
     public void isVisibleBackgroundUser_whenVisibleBackgroundUser_returnsTrue() {
         UserHandle myUserHandle = UserHandle.of(1000);
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(true);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(true);
         when(Process.myUserHandle()).thenReturn(myUserHandle);
 
         assertThat(NotificationUtils.isVisibleBackgroundUser(mContext)).isEqualTo(true);
@@ -304,7 +304,7 @@ public class NotificationUtilsTest {
 
     @Test
     public void getCurrentUser_visibleBackgroundUsersNotSupported_returnsPrimaryUser() {
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(false);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(false);
 
         assertThat(NotificationUtils.getCurrentUser(mContext)).isEqualTo(
                 ActivityManager.getCurrentUser());
@@ -312,7 +312,7 @@ public class NotificationUtilsTest {
 
     @Test
     public void getCurrentUser_systemUser_returnsPrimaryUser() {
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(true);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(true);
         when(Process.myUserHandle()).thenReturn(UserHandle.SYSTEM);
 
         assertThat(NotificationUtils.getCurrentUser(mContext)).isEqualTo(
@@ -321,7 +321,7 @@ public class NotificationUtilsTest {
 
     @Test
     public void getCurrentUser_primaryUser_returnsPrimaryUser() {
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(true);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(true);
         when(Process.myUserHandle()).thenReturn(UserHandle.of(ActivityManager.getCurrentUser()));
 
         assertThat(NotificationUtils.getCurrentUser(mContext)).isEqualTo(
@@ -331,7 +331,7 @@ public class NotificationUtilsTest {
     @Test
     public void getCurrentUser_secondaryUser_returnsSecondaryUser() {
         UserHandle myUserHandle = UserHandle.of(1000);
-        when(mUserManager.isVisibleBackgroundUsersSupported()).thenReturn(true);
+        when(mUserManager.isVisibleBackgroundFullUsersSupported()).thenReturn(true);
         when(Process.myUserHandle()).thenReturn(myUserHandle);
 
         assertThat(NotificationUtils.getCurrentUser(mContext)).isEqualTo(
